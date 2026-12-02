@@ -16,6 +16,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
     monkeypatch.setenv("PHOTO_DIR", str(tmp_path / "photos"))
     monkeypatch.setenv("LLM_MOCK_MODE", "true")
+    monkeypatch.setenv("RAG_DIR", "")          # in-memory vector store, offline embeddings
     config_module.get_settings.cache_clear()
 
     from app.core import database

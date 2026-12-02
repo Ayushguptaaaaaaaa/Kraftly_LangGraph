@@ -1,7 +1,7 @@
 """Thread-safe in-memory pub/sub used for Server-Sent Events.
 
 Topics: "global" (data_changed, job_finished, ai_status) and "job:<id>" (step/tool/done/error).
-publish() may be called from CrewAI worker threads.
+publish() may be called from LangGraph worker threads.
 """
 from __future__ import annotations
 

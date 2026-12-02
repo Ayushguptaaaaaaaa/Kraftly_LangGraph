@@ -33,3 +33,6 @@ backend/data/
 *.db-*
 .claude/
 frontend/*.tsbuildinfo
+
+# Third-party catalogue test files (kept local)
+test_data/

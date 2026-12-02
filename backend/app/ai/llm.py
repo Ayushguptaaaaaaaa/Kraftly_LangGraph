@@ -1,4 +1,5 @@
-"""ModelManager: primary/fallback Gemini models with cooldowns for quota/overload errors."""
+"""ModelManager: primary / fallback / chat Gemini models (LangChain ChatGoogleGenerativeAI) with per-model rate
+limits and cooldowns for quota or overload errors. Tests can inject a fake chat model via `set_test_llm`."""
 from __future__ import annotations
 
 import logging
@@ -46,22 +47,43 @@ class ModelManager:
         self._day = date.today()
         self.runs_today = 0
         self.chat_answers_today = 0
+        self._limiters: dict[str, object] = {}
+        self._test_llm = None  # tests: a LangChain fake chat model used for every kind
 
     @property
     def models(self) -> dict[str, str]:
         s = get_settings()
         return {"primary": s.LLM_MODEL, "fallback": s.LLM_FALLBACK_MODEL, "chat": s.LLM_CHAT_MODEL or s.LLM_FALLBACK_MODEL}
 
+    def set_test_llm(self, llm) -> None:
+        """Use a (fake) LangChain chat model for every kind, even in mock mode. None switches back."""
+        self._test_llm = llm
+
+    def _limiter(self, model: str, rpm: int):
+        from langchain_core.rate_limiters import InMemoryRateLimiter
+
+        if model not in self._limiters:  # one limiter per model, shared by all agents and threads
+            self._limiters[model] = InMemoryRateLimiter(requests_per_second=max(rpm, 1) / 60.0,
+                                                        check_every_n_seconds=0.2, max_bucket_size=max(rpm, 1))
+        return self._limiters[model]
+
     def get_llm(self, kind: str):
-        from crewai import LLM
+        """LangChain chat model for primary / fallback / chat (cached)."""
+        if self._test_llm is not None:
+            return self._test_llm
+        from langchain_google_genai import ChatGoogleGenerativeAI
 
         s = get_settings()
         model = self.models[kind]
+        name = model.split("/", 1)[1] if model.startswith("gemini/") else model
         timeout = s.LLM_CHAT_TIMEOUT_SECONDS if kind == "chat" else s.LLM_TIMEOUT_SECONDS
+        rpm = s.LLM_CHAT_MAX_RPM if kind == "chat" else s.LLM_MAX_RPM
         key = f"{kind}:{model}"
         with self._lock:
             if key not in self._cache:
-                self._cache[key] = LLM(model=model, api_key=s.api_key, timeout=timeout)
+                self._cache[key] = ChatGoogleGenerativeAI(
+                    model=name, google_api_key=s.api_key, timeout=timeout, max_retries=0,
+                    rate_limiter=self._limiter(name, rpm))
             return self._cache[key]
 
     def _available(self, kind: str) -> bool:
@@ -73,6 +95,8 @@ class ModelManager:
 
     def usable_kinds(self) -> list[str]:
         s = get_settings()
+        if self._test_llm is not None:
+            return ["primary"]
         if s.LLM_MOCK_MODE or not s.api_key:
             return []
         return ["primary", "fallback"]
@@ -80,6 +104,8 @@ class ModelManager:
     def chat_kinds(self) -> list[str]:
         """Fast chat model first; the main model only as a backup (it has a low per-minute limit)."""
         s = get_settings()
+        if self._test_llm is not None:
+            return ["chat"]
         if s.LLM_MOCK_MODE or not s.api_key:
             return []
         return ["chat", "primary"] if self.models["chat"] != self.models["primary"] else ["chat"]
@@ -96,7 +122,9 @@ class ModelManager:
         return "rule-based"
 
     def model_name(self, kind: str) -> str:
-        return self.models.get(kind, "rule-based")
+        if self._test_llm is not None:
+            return "test-model"
+        return self.models.get(kind, "rule-based").split("/", 1)[-1]
 
     def report_failure(self, kind: str, exc: BaseException) -> str:
         cls = classify(exc)

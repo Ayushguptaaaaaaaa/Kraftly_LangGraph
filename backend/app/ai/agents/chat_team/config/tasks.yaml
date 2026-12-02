@@ -18,4 +18,22 @@ answer_question:
     JSON matching ChatAnswer: answer_markdown (markdown text), optional table (columns, rows),
     optional chart (type bar/line/pie, title, data of label/value, value_format number or inr),
     follow_up_questions (max 3).
-  agent: accountant_assistant
+  agent: any chat specialist
+
+route_question:
+  description: >
+    Recent conversation:
+    {chat_history}
+
+    Question from the {user_role}: {question}
+
+    Pick the one specialist who should answer:
+    - inventory: stock levels, a design label, sold-out / low / dead stock, demand, what's selling
+    - sales: sales, revenue, profit, margins, trends, customers, cities, states, countries, payment modes
+    - purchasing: restocking, reorder quantities, purchase budget, purchase cost, dealers / suppliers
+    - knowledge: jewellery trade knowledge (purity, hallmark, GST, imitation / AD / Kundan, festivals,
+      seasons, practice) or how to use the Kraftly app
+    - general: greetings or anything else about the shop
+  expected_output: >
+    JSON matching RouteDecision: route (one of inventory, sales, purchasing, knowledge, general) and a short reason.
+  agent: chat_supervisor

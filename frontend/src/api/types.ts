@@ -206,6 +206,9 @@ export interface AiStatus {
   mock_mode: boolean; primary_model: string; fallback_model: string; primary_available: boolean;
   primary_cooldown_until: string | null; fallback_available: boolean; fallback_cooldown_until: string | null;
   last_error: string | null; runs_today: number; chat_answers_today: number; busy: boolean;
+  orchestration?: string;
+  rag?: { documents: number; vector_index: boolean; embeddings: string; retrieval: string; last_error: string | null };
+  mcp?: { server: string; agents_connect: string; http_endpoint: string | null };
 }
 
 export interface ProfitRow {

@@ -4,6 +4,7 @@ All functions open their own short DB session so they are safe to call from work
 """
 from __future__ import annotations
 
+import threading
 import uuid
 from typing import Any
 
@@ -53,8 +54,12 @@ def get(db: Session, job_id: str) -> Job | None:
     return db.get(Job, job_id)
 
 
+# Parallel LangGraph specialists update the same job's step list: serialise the read-modify-write.
+_JOB_LOCK = threading.RLock()
+
+
 def _mutate(job_id: str, fn) -> dict | None:
-    with SessionLocal() as db:
+    with _JOB_LOCK, SessionLocal() as db:
         job = db.get(Job, job_id)
         if not job:
             return None

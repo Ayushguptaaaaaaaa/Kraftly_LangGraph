@@ -1,9 +1,9 @@
+# --- web / data
 fastapi
 uvicorn[standard]
 sqlalchemy>=2.0
 pydantic>=2
 pydantic-settings
-crewai[google-genai]
 bcrypt
 pyjwt
 python-multipart
@@ -11,6 +11,24 @@ sse-starlette
 openpyxl
 python-dateutil
 tzdata
+fpdf2>=2.7
+
+# --- AI: LangGraph multi-agent orchestration on LangChain components
+langgraph>=1.0
+langchain>=1.0          # create_agent: ReAct agents (runs on LangGraph)
+langchain-core>=1.0
+langchain-google-genai>=4.0
+
+# --- MCP: shop tools served over the Model Context Protocol, consumed by the agents
+mcp>=1.9,<2          # langchain-mcp-adapters is built on the MCP 1.x SDK
+langchain-mcp-adapters>=0.1
+
+# --- RAG: hybrid retrieval (BM25 keyword + Chroma vector store with Gemini embeddings)
+langchain-text-splitters>=0.3
+langchain-chroma>=0.2
+chromadb>=0.5
+rank-bm25>=0.2
+
+# --- tests
 pytest
 httpx
-fpdf2>=2.7

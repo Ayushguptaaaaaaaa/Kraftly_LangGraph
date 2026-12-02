@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import threading
 
@@ -163,24 +162,28 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
 
 
 def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: dict):
+    """LangGraph chat supervisor → one specialist agent (MCP tools, RAG for knowledge questions)."""
     from app.ai import instant_answers
-    from app.ai.crews.assistant_crew.crew import AssistantCrew
+    from app.ai.agents.teams import AGENT_LABEL
+    from app.ai.graphs.chat_graph import answer_question
     from app.ai.llm import model_manager
-    from app.ai.outputs import ChatAnswer
-    from app.ai.runner import run_crew_step
+    from app.ai.runner import run_agent_step
 
-    return run_crew_step(
-        job_id=job_id, step_keys=["answer"],
-        build_crew=lambda llm, sc, tc: AssistantCrew(llm, sc, tc),
-        inputs={"shop_name": snap["shop"], "user_role": "owner" if role == "OWNER" else "admin",
-                "today": str(_today()),
-                "shop_snapshot": json.dumps(snap, default=str, ensure_ascii=False, separators=(",", ":")),
-                "chat_history": "\n".join(history) or "(none)", "question": question},
-        output_models=[ChatAnswer],
+    routed: dict[str, str] = {}
+
+    async def work(llm, callbacks):
+        ans, route = await answer_question(llm, callbacks, question=question, history=history,
+                                           role="owner" if role == "OWNER" else "admin", snapshot=snap)
+        routed["route"] = route
+        return [ans]
+
+    outs, model = run_agent_step(
+        job_id=job_id, step_keys=["answer"], work=work,
         fallback=lambda: [instant_answers.answer(question, snap, strict=False)],
-        kinds=model_manager.chat_kinds(),
-        retries=1,
-    )
+        kinds=model_manager.chat_kinds(), retries=1)
+    if routed.get("route") and model != "rule-based":
+        model = f"{model} · {AGENT_LABEL.get(routed['route'], routed['route'])}"
+    return outs, model
 
 
 def _save_answer(job_id: str, msg_id: int, ans, model: str, t0: float) -> None:

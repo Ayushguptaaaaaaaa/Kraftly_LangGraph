@@ -17,7 +17,7 @@ log = logging.getLogger("app.insights")
 
 
 def start_run(db: Session, user: User, period_type: str, anchor: date | None) -> dict:
-    from app.ai.flows.insights_flow import STEPS
+    from app.ai.graphs.insights_graph import STEPS
 
     if not db.query(Design.id).filter(Design.is_active.is_(True)).first():
         raise AppError("NO_DATA", "Add some designs and stock first. The AI needs something to analyse.", 422)
@@ -38,22 +38,14 @@ def start_run(db: Session, user: User, period_type: str, anchor: date | None) ->
 
 
 def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anchor: str) -> None:
-    from app.ai.flows.insights_flow import InsightsFlow
+    from app.ai.graphs.insights_graph import run_insights
     from app.ai.llm import AI_LOCK, model_manager
 
-    try:
-        from crewai_core.printer import set_suppress_console_output
-
-        set_suppress_console_output(True)  # no Rich flow panels in the server log
-    except Exception:  # pragma: no cover
-        pass
     with AI_LOCK:
         try:
             job_service.start(job_id)
             model_manager.count("run")
-            flow = InsightsFlow()
-            flow.kickoff(inputs={"run_id": run_id, "job_id": job_id, "user_id": user_id,
-                                 "period_type": period_type, "anchor": anchor})
+            run_insights(run_id, job_id, user_id, period_type, anchor)  # LangGraph supervisor + specialists
             job_service.finish(job_id, "insight_run", run_id, JobType.INSIGHTS_RUN.value)
         except Exception as e:  # noqa: BLE001
             log.exception("Insights run failed")

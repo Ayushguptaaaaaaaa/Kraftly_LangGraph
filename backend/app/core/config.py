@@ -61,13 +61,27 @@ class Settings(BaseSettings):
     LLM_FALLBACK_ON_STATUS: Annotated[list[int], NoDecode] = [429, 503]
     LLM_MOCK_MODE: bool = False
 
+    # --- LangGraph agents
+    CHAT_ROUTER_LLM: bool = True          # chat supervisor uses the LLM to route when keyword rules are unsure
+
+    # --- RAG (hybrid: BM25 keyword + Chroma vector search, fused with reciprocal rank fusion)
+    EMBEDDING_MODEL: str = "models/gemini-embedding-001"
+    RAG_DIR: str = "./data/rag"           # Chroma persistence; empty = in-memory (tests)
+    RAG_TOP_K: int = 4
+    RAG_LOCAL_EMBEDDINGS: bool = False    # force offline hashing embeddings (no API calls)
+
+    # --- MCP (Model Context Protocol)
+    MCP_CLIENT_MODE: Literal["inprocess", "http"] = "inprocess"  # how agents reach the shop MCP server
+    MCP_URL: str = ""                     # for MCP_CLIENT_MODE=http, e.g. http://localhost:8000/mcp
+    MCP_HTTP_ENABLED: bool = True         # expose the MCP server at /mcp for external clients
+    MCP_API_KEY: str = ""                 # optional static key for external MCP clients (else a Kraftly JWT)
+
     DEFAULT_INFLATION_PCT: float = 5
     DEFAULT_MIN_STOCK: int = 3
     DEAD_STOCK_DAYS: int = 90
     REORDER_COVER_MONTHS: float = 1.5
     QUARTER_SYSTEM: Literal["FINANCIAL", "CALENDAR"] = "FINANCIAL"
 
-    CREWAI_DISABLE_TELEMETRY: bool = True
     OTEL_SDK_DISABLED: bool = True
 
     @field_validator("CORS_ORIGINS", mode="before")
@@ -109,6 +123,13 @@ class Settings(BaseSettings):
     def api_key(self) -> str:
         return self.GEMINI_API_KEY or self.GOOGLE_API_KEY
 
+    @property
+    def rag_dir(self) -> Path | None:
+        if not self.RAG_DIR:
+            return None
+        p = Path(self.RAG_DIR)
+        return p if p.is_absolute() else (BACKEND_DIR / p).resolve()
+
 
 @lru_cache
 def get_settings() -> Settings:
@@ -116,10 +137,9 @@ def get_settings() -> Settings:
 
 
 def export_ai_env(settings: Settings) -> None:
-    """Make keys/telemetry flags visible to CrewAI and provider SDKs."""
+    """Make keys and privacy flags visible to provider SDKs (Gemini, Chroma, LangSmith)."""
     if settings.api_key:
-        os.environ.setdefault("GEMINI_API_KEY", settings.api_key)
         os.environ.setdefault("GOOGLE_API_KEY", settings.api_key)
-    os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
     os.environ.setdefault("OTEL_SDK_DISABLED", "true")
-    os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
+    os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")   # Chroma
+    os.environ.setdefault("LANGCHAIN_TRACING_V2", "false")

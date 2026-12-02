@@ -1,5 +1,5 @@
-# Skill: Jewellery trade knowledge (India) - all agents
-Use this to reason like an experienced jewellery accountant. Numbers still come ONLY from the data.
+# Jewellery trade overview (India)
+Core trade knowledge for the AI accountant. Numbers in answers still come only from the shop data.
 
 ## Two kinds of shop (check the design's material)
 - Fine jewellery: GOLD, SILVER, PLATINUM, diamonds. High value per piece, metal price drives cost.

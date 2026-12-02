@@ -19,5 +19,3 @@ classify_demand:
   expected_output: >
     JSON matching DemandOutput: summary, high_demand, low_demand, seasonal_notes, trend_notes.
   agent: demand_analyst
-  context:
-    - analyse_stock_position

@@ -1,4 +1,8 @@
-"""Read-only CrewAI tools. Each opens its own DB session and returns compact JSON (≤ 6000 chars)."""
+"""Read-only shop tools (framework-neutral). Served to agents over MCP (see app/mcp_server) and usable directly.
+
+Each tool opens its own DB session and returns compact JSON (≤ 6000 chars). Numbers are exact: tools never let
+an LLM do arithmetic.
+"""
 from __future__ import annotations
 
 import json
@@ -6,7 +10,6 @@ import logging
 from datetime import date
 from typing import Any
 
-from crewai.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from app.core.database import SessionLocal
@@ -56,9 +59,23 @@ def _dump(obj: Any) -> str:
     return text[:MAX_CHARS]
 
 
-class JsonTool(BaseTool):
-    def _run(self, **kwargs) -> str:  # type: ignore[override]
+class JsonTool:
+    """A named, described tool with a pydantic argument schema. `run()` validates the arguments, opens a DB
+    session, calls `fetch()` and returns compact JSON. It never raises into the agent."""
+
+    name: str = ""
+    description: str = ""
+    args_schema: type[BaseModel] | None = None
+
+    def input_schema(self) -> dict:
+        schema = (self.args_schema or NoArgs).model_json_schema()
+        schema.pop("title", None)
+        return schema
+
+    def run(self, **kwargs) -> str:
         try:
+            if self.args_schema is not None:
+                kwargs = self.args_schema(**{k: v for k, v in kwargs.items() if v is not None}).model_dump()
             with SessionLocal() as db:
                 return _dump(self.fetch(db, **kwargs))
         except Exception as e:  # tools never raise into the agent
@@ -407,7 +424,11 @@ class GetSalesBreakdown(JsonTool):
                          for i in res["items"]]}
 
 
-def all_tools() -> list[BaseTool]:
+def all_tools() -> list[JsonTool]:
     return [GetShopOverview(), SearchDesigns(), GetLabelDetails(), GetPeriodStock(), GetSalesSummary(),
             ComparePeriods(), GetStockAlerts(), GetDemandClassification(), GetReorderBaseline(),
             CalculatePurchaseCost(), GetAnomalyCandidates(), GetSalesTrend(), GetProfitability(), GetSalesBreakdown()]
+
+
+def tools_by_name() -> dict[str, JsonTool]:
+    return {t.name: t for t in all_tools()}

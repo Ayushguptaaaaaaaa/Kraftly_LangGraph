@@ -94,6 +94,19 @@ export default function SettingsPage() {
                     {ai.primary_cooldown_until && <Text size="xs" c="orange">Resting until {time(ai.primary_cooldown_until)} (free quota or busy). The backup model is used meanwhile.</Text>}
                     <Group justify="space-between"><Group gap="xs"><Dot ok={ai.fallback_available} warn={!!ai.fallback_cooldown_until} /><Text size="sm">Backup model</Text></Group><Text size="sm" fw={600}>{ai.fallback_model.replace("gemini/", "")}</Text></Group>
                     <Group gap="lg"><Text size="xs" c="dimmed">Insights today: {ai.runs_today}</Text><Text size="xs" c="dimmed">Chat answers today: {ai.chat_answers_today}</Text></Group>
+                    {ai.orchestration && (
+                      <Stack gap={4} mt={4}>
+                        <Group justify="space-between"><Text size="sm">Agents</Text><Text size="sm" fw={600}>{ai.orchestration}</Text></Group>
+                        {ai.rag && (
+                          <Group justify="space-between"><Group gap="xs"><Dot ok={ai.rag.vector_index} warn={!ai.rag.vector_index} /><Text size="sm">Knowledge base (RAG)</Text></Group>
+                            <Text size="sm" fw={600}>{ai.rag.documents} passages · {ai.rag.retrieval}</Text></Group>
+                        )}
+                        {ai.mcp && (
+                          <Group justify="space-between"><Group gap="xs"><Dot ok warn={false} /><Text size="sm">MCP server</Text></Group>
+                            <Text size="sm" fw={600}>{ai.mcp.server}{ai.mcp.http_endpoint ? ` · ${ai.mcp.http_endpoint}` : ""}</Text></Group>
+                        )}
+                      </Stack>
+                    )}
                     <Text size="xs" c="dimmed">Free AI tier: limited requests per day. When the main model is busy, a lighter model or the automatic analysis is used, so the app never stops working.</Text>
                   </Stack>
                 ) : <Text size="sm" c="dimmed">Loading…</Text>}

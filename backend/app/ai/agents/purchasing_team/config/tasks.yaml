@@ -16,12 +16,12 @@ recommend_reorders:
 
 estimate_budget:
   description: >
-    For the lines recommended in the previous task, call calculate_purchase_cost with the label and
-    quantity for the 8 most important lines (highest priority first). Report each calculated line and
-    the total of those lines, amounts by category, and a one-line note on how cost is estimated
-    (last cost plus inflation).
+    The Purchase Planner recommended these lines (JSON): {reorder_lines}
+
+    Call calculate_purchase_cost with the label and quantity for the 8 most important lines (highest
+    priority first). Request all of them at once (parallel tool calls) to save time. Report each
+    calculated line and the total of those lines, amounts by category, and a one-line note on how cost
+    is estimated (last cost plus inflation).
   expected_output: >
     JSON matching BudgetOutput: items, total_budget, by_category, notes.
   agent: cost_accountant
-  context:
-    - recommend_reorders

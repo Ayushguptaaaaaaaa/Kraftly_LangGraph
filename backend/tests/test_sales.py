@@ -120,5 +120,5 @@ def test_chat_instant_answers_for_customers_regions_dealers(api):
     assert instant_answers.answer("Top customer in India in November?", snap) is None
     from app.ai.tools import GetSalesBreakdown
 
-    out = GetSalesBreakdown()._run(group_by="customer", country="india", period_type="all")
+    out = GetSalesBreakdown().run(group_by="customer", country="india", period_type="all")
     assert '"rows"' in out and "error" not in out

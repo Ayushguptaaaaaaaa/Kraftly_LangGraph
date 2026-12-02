@@ -1,42 +1,45 @@
-"""python -m app.ai.smoke_test [--fallback] : checks CrewAI + Gemini with one tiny task."""
+"""Check Gemini access through LangChain: `python -m app.ai.smoke_test` (add --fallback for the light model only).
+
+Calls the chat model(s) once and the embedding model once, and prints what works.
+"""
 from __future__ import annotations
 
 import sys
 import time
 
-from pydantic import BaseModel
-
 from app.core.config import export_ai_env, get_settings
 
 
-class Out(BaseModel):
-    ok: bool
-    model: str
+def main() -> int:
+    s = get_settings()
+    export_ai_env(s)
+    if not s.api_key:
+        print("No GEMINI_API_KEY in backend/.env")
+        return 1
+    from app.ai.agents.base import message_text
+    from app.ai.llm import model_manager
 
-
-def run(kind: str) -> bool:
-    from crewai import Agent, Crew, Task
-
-    from app.ai.llm import classify, model_manager
-
-    name = model_manager.model_name(kind)
-    agent = Agent(role="Tester", goal="Answer test prompts", backstory="You are a test assistant.",
-                  llm=model_manager.get_llm(kind), max_iter=2, verbose=False)
-    task = Task(description=f'Return JSON with ok=true and model="{name}".', expected_output="JSON",
-                agent=agent, output_pydantic=Out)
-    t0 = time.time()
+    kinds = ["fallback"] if "--fallback" in sys.argv else ["primary", "fallback", "chat"]
+    ok = True
+    for kind in kinds:
+        t0 = time.time()
+        try:
+            out = model_manager.get_llm(kind).invoke("Reply with exactly: OK")
+            print(f"{kind:9} {model_manager.model_name(kind):28} OK in {time.time() - t0:.1f}s: {message_text(out.content)[:40]!r}")
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            print(f"{kind:9} {model_manager.model_name(kind):28} FAILED: {str(e)[:160]}")
     try:
-        res = Crew(agents=[agent], tasks=[task], verbose=False).kickoff()
-        print(f"[OK] {name}: {res.pydantic or res.raw} ({time.time() - t0:.1f}s)")
-        return True
+        from app.rag.embeddings import get_embeddings
+
+        emb, provider = get_embeddings()
+        vec = emb.embed_query("22K gold necklace")
+        print(f"embeddings {provider} ({s.EMBEDDING_MODEL}): {len(vec)} dimensions")
     except Exception as e:  # noqa: BLE001
-        print(f"[FAIL] {name}: {classify(e)}: {str(e)[:300]}")
-        return False
+        ok = False
+        print(f"embeddings FAILED: {str(e)[:160]}")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    export_ai_env(get_settings())
-    kinds = ["fallback"] if "--fallback" in sys.argv else ["primary", "fallback"]
-    for k in kinds:
-        if run(k):
-            break
+    raise SystemExit(main())

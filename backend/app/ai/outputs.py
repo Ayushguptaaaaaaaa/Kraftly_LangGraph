@@ -1,4 +1,4 @@
-"""Pydantic output models for every CrewAI task."""
+"""Pydantic output models for every agent (validated JSON from the LangGraph specialists)."""
 from __future__ import annotations
 
 from typing import Literal

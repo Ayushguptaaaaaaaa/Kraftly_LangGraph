@@ -150,7 +150,14 @@ def patch_settings(body: SettingsPatch, db: Session = Depends(get_db), user: Use
 def ai_status(_: User = CurrentUser):
     from app.ai.llm import model_manager
 
-    return model_manager.status()
+    from app.core.config import get_settings
+    from app.rag.knowledge import get_kb
+
+    s = get_settings()
+    return {**model_manager.status(), "orchestration": "LangGraph supervisor + specialist agents",
+            "rag": get_kb().status(),
+            "mcp": {"server": "kraftly-shop", "agents_connect": s.MCP_CLIENT_MODE,
+                    "http_endpoint": "/mcp" if s.MCP_HTTP_ENABLED else None}}
 
 
 # ---- jobs + SSE -----------------------------------------------------------------

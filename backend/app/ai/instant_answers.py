@@ -173,7 +173,8 @@ def answer(question: str, snap: dict, strict: bool = True) -> ChatAnswer | None:
                           follow_up_questions=["What was my net profit this month, by category?"])
 
     # --- today's sales ----------------------------------------------------------------------------
-    if _has(q, "today", "aaj"):
+    if _has(q, "today", "aaj") and _has(q, "sale", "sold", "sell", "revenue", "bik", "kitna", "how much", "today's",
+                                        "business", "earn"):
         t = today["totals"]
         rows = today["designs_sold_today"]
         return ChatAnswer(answer_markdown=(f"**Today ({today['date']}):** {t['units_sold']} pieces sold, gross {inr(t['gross_sales'])}, "
