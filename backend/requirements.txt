@@ -1,34 +1,39 @@
+# Python 3.12. Install: uv pip install -r requirements.txt  (or: pip install -r requirements.txt)
+# Lower bounds = versions this project is tested with; upper bounds avoid breaking major releases.
+
 # --- web / data
-fastapi
-uvicorn[standard]
-sqlalchemy>=2.0
-pydantic>=2
-pydantic-settings
-bcrypt
-pyjwt
-python-multipart
-sse-starlette
-openpyxl
-python-dateutil
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0,<3
+pydantic>=2.7,<3
+pydantic-settings>=2.3
+bcrypt>=4.1
+pyjwt>=2.8
+python-multipart>=0.0.9
+sse-starlette>=2.1
+openpyxl>=3.1
+python-dateutil>=2.9
 tzdata
 fpdf2>=2.7
+fonttools>=4.50          # font check for rupee glyphs in bill PDFs
+pyyaml>=6.0              # agent YAML configs and SKILL.md frontmatter
 
 # --- AI: LangGraph multi-agent orchestration on LangChain components
-langgraph>=1.0
-langchain>=1.0          # create_agent: ReAct agents (runs on LangGraph)
-langchain-core>=1.0
-langchain-google-genai>=4.0
+langgraph>=1.2,<2
+langchain>=1.5,<2        # create_agent, ToolStrategy structured output, ToolRuntime
+langchain-core>=1.8,<2
+langchain-google-genai>=4.5,<5
 
 # --- MCP: shop tools served over the Model Context Protocol, consumed by the agents
-mcp>=1.9,<2          # langchain-mcp-adapters is built on the MCP 1.x SDK
-langchain-mcp-adapters>=0.1
+mcp>=1.30,<2             # FastMCP; langchain-mcp-adapters is built on the MCP 1.x SDK
+langchain-mcp-adapters>=0.3,<1
 
 # --- RAG: hybrid retrieval (BM25 keyword + Chroma vector store with Gemini embeddings)
-langchain-text-splitters>=0.3
-langchain-chroma>=0.2
-chromadb>=0.5
+langchain-text-splitters>=1.0,<2
+langchain-chroma>=1.0,<2
+chromadb>=1.0,<2
 rank-bm25>=0.2
 
 # --- tests
-pytest
-httpx
+pytest>=8
+httpx>=0.27

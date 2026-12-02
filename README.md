@@ -192,17 +192,18 @@ embeddings) · MCP Python SDK (FastMCP) + langchain-mcp-adapters · Chroma · ra
 
 ## 🚀 Getting started
 
-### 1. Backend
+### 1. Backend (PowerShell)
 ```powershell
 cd backend
-uv venv --python 3.12
+python -m venv .venv                 # Python 3.12 or 3.13 (or: uv venv --python 3.12)
 .venv\Scripts\Activate.ps1
-uv pip install -r requirements.txt
-copy .env.example .env      # then put your Gemini API key in .env
+pip install -r requirements.txt      # (or: uv pip install -r requirements.txt)
+copy .env.example .env               # then put your Gemini API key in .env
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-Free key: [Google AI Studio](https://aistudio.google.com) → *Get API key*. `LLM_MOCK_MODE=true` runs with no AI calls
-(rule-based answers, offline RAG).
+If activation is blocked: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (once). Free key:
+[Google AI Studio](https://aistudio.google.com) → *Get API key*. `LLM_MOCK_MODE=true` runs with no AI calls (rule-based
+answers, offline RAG).
 
 ### 2. Frontend
 ```powershell

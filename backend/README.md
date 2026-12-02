@@ -7,9 +7,9 @@ shop's tools, and **hybrid RAG** (BM25 + Chroma with Gemini embeddings). Design:
 
 ```powershell
 cd backend
-uv venv --python 3.12        # first time only
+python -m venv .venv                 # first time only (Python 3.12 or 3.13; or: uv venv --python 3.12)
 .venv\Scripts\Activate.ps1
-uv pip install -r requirements.txt   # first time only
+pip install -r requirements.txt      # first time only (or: uv pip install -r requirements.txt)
 copy .env.example .env               # first time only: add GEMINI_API_KEY
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
