@@ -27,7 +27,7 @@ class LocalHashEmbeddings(Embeddings):
 
     def _vec(self, text: str) -> list[float]:
         words = [w for w in TOKEN.findall(text.lower()) if w not in STOP]
-        grams = words + [f"{a}_{b}" for a, b in zip(words, words[1:])]
+        grams = words + [f"{a}_{b}" for a, b in zip(words, words[1:], strict=False)]
         v = [0.0] * self.dims
         counts: dict[str, int] = {}
         for g in grams:

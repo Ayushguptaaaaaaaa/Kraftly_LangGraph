@@ -73,8 +73,8 @@ def template_xlsx() -> bytes:
 def _read_rows(content: bytes) -> list[tuple[int, dict]]:
     try:
         wb = load_workbook(io.BytesIO(content), data_only=True)
-    except Exception:
-        raise AppError("INVALID_FILE", "Could not read the Excel file. Please use the template (.xlsx).", 422)
+    except Exception as e:
+        raise AppError("INVALID_FILE", "Could not read the Excel file. Please use the template (.xlsx).", 422) from e
     ws = wb["Designs"] if "Designs" in wb.sheetnames else wb.active
     rows = list(ws.iter_rows(values_only=True))
     if not rows:
@@ -98,7 +98,7 @@ def import_designs(db: Session, user: User, content: bytes, dry_run: bool) -> di
     default_min = int(settings_service.get(db, "default_min_stock") or 3)
     clean, errs = design_service.validate_rows(db, [r for _, r in rows], default_min)
     errors = [{"row": rows[e["index"]][0], "field": e["field"], "message": e["message"]} for e in errs]
-    for idx, (rownum, r) in enumerate(rows):
+    for rownum, r in rows:
         if not str(r.get("category") or "").strip():
             errors.append({"row": rownum, "field": "category", "message": "Required"})
     existing_cats = {c.name_key: c for c in db.query(Category).all()}
@@ -119,7 +119,7 @@ def import_designs(db: Session, user: User, content: bytes, dry_run: bool) -> di
                 "imported": False}
 
     groups: dict[tuple[str, str], list[dict]] = {}
-    for (rownum, raw), c in zip(rows, clean):
+    for (_rownum, raw), c in zip(rows, clean, strict=False):
         cat_name = str(raw.get("category")).strip()
         sub_name = str(raw.get("subcategory") or "").strip()
         c["opening_stock"] = int(raw.get("opening_stock") or 0)

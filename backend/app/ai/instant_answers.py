@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from app.ai.outputs import ChatAnswer, ChatChart, ChartPoint, ChatTable
+from app.ai.outputs import ChartPoint, ChatAnswer, ChatChart, ChatTable
 from app.services.costing_service import format_inr_compact as inr
 
 LABEL_RE = re.compile(r"\b[A-Za-z]{1,5}-\d{2,}\b")

@@ -59,72 +59,88 @@ flowchart LR
 **Design rule: code calculates, AI interprets.** Agents get exact facts and call **read-only MCP tools**; anything they
 propose (a purchase plan) is re-validated and recalculated by code before it is saved.
 
-### 1 · Insights: one supervisor, many specialists
+### 1 · Insights: a hub-and-spoke graph (orchestrator-worker)
 
 ```mermaid
 flowchart LR
-    S([start]) --> P["prepare<br/>facts pack + RAG<br/>per specialist"] --> SUP{"supervisor<br/>plans the run"}
-    SUP --> A["stock_analyst"]
-    SUP --> D["demand_analyst"]
+    S([start]) --> P["prepare<br/>facts pack + RAG<br/>per specialist"] --> SUP{"supervisor<br/>(hub)"}
+    SUP -- "Send (parallel)" --> A["stock_analyst"]
+    SUP -- "Send (parallel)" --> D["demand_analyst"]
     SUP -. "only if unusual entries" .-> AU["stock_auditor"]
-    A & D & AU --> PT
-    subgraph PT["purchasing_team (sub-graph)"]
-      PP["procurement_planner"] --> CA["cost_accountant"]
-    end
-    PT --> R["report_writer"] --> SV["save<br/>+ add report to RAG memory"] --> E([end])
+    SUP --> PT["purchasing_team<br/>sub-graph: planner → cost accountant"]
+    SUP --> R["report_writer"]
+    A & D & AU & PT & R -- "report back" --> SUP
+    SUP --> SV["save<br/>+ add report to RAG memory"] --> E([end])
 ```
 
-The supervisor dispatches the independent specialists **in parallel** (fan-out / fan-in), skips agents with nothing to do,
-and every specialist degrades to an exact rule-based answer if Gemini is busy, so a run always finishes.
+The supervisor is the only node that decides where work goes. It looks at what is already done and dispatches the next
+worker(s): the analysts **in parallel** (LangGraph `Send`), then the purchasing team, then the report writer, then save.
+Every worker reports back to the supervisor; workers never call each other. Each worker degrades to an exact rule-based
+answer if Gemini is busy, so a run always finishes.
 
-### 2 · Chat: a supervisor routes each question
+### 2 · Chat: a supervisor agent with specialists as tools
 
 ```mermaid
 flowchart LR
     Q([question]) --> IA{"instant answer?<br/>(common questions,<br/>&lt; 1 s from data)"}
     IA -- yes --> OUT([answer])
-    IA -- no --> SUP{"chat_supervisor<br/>keyword rules → LLM router"}
-    SUP --> I["inventory_specialist"] --> OUT
-    SUP --> SA["sales_specialist"] --> OUT
-    SUP --> PU["purchasing_specialist<br/>(+ RAG)"] --> OUT
-    SUP --> K["knowledge_specialist<br/>(RAG, cites sources)"] --> OUT
-    SUP --> G["general_assistant"] --> OUT
+    IA -- no --> SUP["chat_supervisor<br/>(agent, hub)"]
+    SUP <-- "ask_inventory_agent" --> I["inventory_specialist"]
+    SUP <-- "ask_sales_agent" --> SA["sales_specialist"]
+    SUP <-- "ask_purchasing_agent" --> PU["purchasing_specialist<br/>(+ RAG)"]
+    SUP <-- "ask_knowledge_agent" --> K["knowledge_specialist<br/>(RAG, cites sources)"]
+    SUP --> OUT
 ```
+
+The chat supervisor is itself a LangChain agent whose **tools are the specialist agents**. It decides who to ask (several
+at once when a question spans areas), gets their answers back, and writes the final answer. Greetings and questions the
+shop snapshot already answers it handles itself.
 
 ### Agents and skills
 
-| Team | Agents | MCP tools | Skills (`skills/*.md`) |
+| Team | Agents | MCP tools | Skills (`skills/<name>/SKILL.md`) |
 |---|---|---|---|
-| `inventory_team` | Inventory Analyst, Demand & Trend Analyst | `get_label_details` | stock status rules, demand classification |
-| `audit_team` | Stock Auditor | `get_label_details` | anomaly checks |
-| `purchasing_team` | Purchase Planner → Cost Accountant | `get_label_details`, `calculate_purchase_cost` | reorder quantity rules, costing rules |
-| `reporting_team` | Chief Accountant (report writer) | none | report style guide |
-| `chat_team` | Chat supervisor → Inventory / Sales / Purchasing / Knowledge specialists, General assistant | per specialist | answering guidelines |
+| `inventory_team` | Inventory Analyst, Demand & Trend Analyst | `get_label_details` | `stock-status-rules`, `demand-classification` |
+| `audit_team` | Stock Auditor | `get_label_details` | `anomaly-checks` |
+| `purchasing_team` | Purchase Planner → Cost Accountant | `get_label_details`, `calculate_purchase_cost` | `reorder-quantity-rules`, `costing-rules` |
+| `reporting_team` | Chief Accountant (report writer) | none | `report-style-guide` |
+| `chat_team` | Chat supervisor → Inventory / Sales / Purchasing / Knowledge specialists | per specialist | `answering-guidelines` |
+| `_shared` | every agent | | `output-rules` |
 
-Each team keeps the familiar layout `backend/app/ai/agents/<team>/config/{agents,tasks}.yaml + skills/*.md`; shared output
-rules live in `_shared_skills/`. `agents/teams.py` is the catalogue (agent → skills → tools → output schema).
+Every agent is built the same way (`agents/factory.py`): a **YAML persona and task** rendered with a
+`ChatPromptTemplate`, its **skills** in the Agent Skills format (`SKILL.md` with `name` / `description` frontmatter),
+retrieved knowledge, its **MCP tools**, and a **typed output**: LangChain `create_agent(..., response_format=ToolStrategy(Model))`
+returns a validated Pydantic object, so no agent output is parsed from free text. `agents/registry.py` is the catalogue
+(agent → task → skills → tools → output model).
 
 ### MCP (Model Context Protocol)
 
-`backend/app/mcp_server/` is a real MCP server named **`kraftly-shop`**:
+`backend/app/mcp_server/` is an MCP server named **`kraftly-shop`**, built with the official Python SDK (**FastMCP**):
 
-| Primitive | What it serves |
-|---|---|
-| **Tools** (15) | `get_shop_overview`, `search_designs`, `get_label_details`, `get_period_stock`, `get_sales_summary`, `compare_periods`, `get_stock_alerts`, `get_demand_classification`, `get_reorder_baseline`, `calculate_purchase_cost`, `get_anomaly_candidates`, `get_sales_trend`, `get_profitability`, `get_sales_breakdown`, `search_knowledge` (RAG) |
-| **Resources** | the knowledge documents `kraftly://knowledge/<file>.md` |
-| **Prompts** | every agent skill, so other MCP clients can reuse them |
+| Primitive | File | What it serves |
+|---|---|---|
+| **Tools** (15, read-only) | `tools.py` | `get_shop_overview`, `search_designs`, `get_label_details`, `get_period_stock`, `get_sales_summary`, `compare_periods`, `get_stock_alerts`, `get_demand_classification`, `get_reorder_baseline`, `calculate_purchase_cost`, `get_anomaly_candidates`, `get_sales_trend`, `get_profitability`, `get_sales_breakdown`, `search_knowledge` (RAG) |
+| **Resources** (7) | `resources.py` | the knowledge documents `kraftly://knowledge/<file>.md` |
+| **Prompts** (8) | `prompts.py` | every agent skill, so other MCP clients can reuse them |
 
-Transports: **in-process** (default for the agents: real MCP protocol over memory streams), **Streamable HTTP at `/mcp`**
-(bearer token: a Kraftly login token or `MCP_API_KEY`) and **stdio** (`python -m app.mcp_server`) for desktop clients.
-Set `MCP_CLIENT_MODE=http` + `MCP_URL` to run the MCP server as a separate service (e.g. its own container on Azure).
+Tools are plain typed Python functions: the signature becomes the JSON schema and the docstring the description. A tool
+that cannot answer raises a clear error, which MCP returns as an `isError` result the agent can read and correct.
+
+Transports: **in-memory** (the app's own agents, through `langchain-mcp-adapters`: real MCP protocol, no network hop),
+**Streamable HTTP at `/mcp`** (stateless, bearer token = a Kraftly login token or `MCP_API_KEY`, allowed Host headers in
+`MCP_ALLOWED_HOSTS`) and **stdio** (`python -m app.mcp_server`) for desktop clients. Set `MCP_CLIENT_MODE=http` + `MCP_URL`
+to run the MCP server as a separate service (e.g. its own container on Azure).
 
 ### RAG (retrieval-augmented generation)
 
 * **Corpus:** `backend/knowledge/*.md` (metals & purity, hallmark/HUID, GST & billing, imitation jewellery such as AD and
   Kundan, festivals & seasons, inventory & dealer practice, customers & regions, Kraftly user guide) **plus every
   finished AI insights report** (long-term memory).
-* **Pipeline:** markdown-header split → 900-char chunks → **BM25** keyword index + **Chroma** vector store with **Gemini
-  embeddings** (`gemini-embedding-001`) → **Reciprocal Rank Fusion** → top-k passages with sources.
+* **Pipeline** (`backend/app/rag/`): `ingest.py` markdown-header split → 1000-char chunks (200 overlap) ·
+  `embeddings.py` Gemini `gemini-embedding-001` · `vectorstore.py` **Chroma**, persisted, re-embedded only when the
+  corpus or model changes · `retriever.py` **BM25** `KeywordRetriever` + `HybridRetriever` (both LangChain
+  `BaseRetriever`s) fusing keyword and vector rankings with **Reciprocal Rank Fusion** · `knowledge_base.py` keeps it
+  all up to date as reports arrive.
 * **Used by:** the knowledge specialist (answers and cites sources), the purchasing specialist, every insights specialist
   (role-specific retrieval instead of pasting all domain knowledge into every prompt), and the `search_knowledge` MCP tool.
 * Offline / no key: local hashing embeddings + BM25 keep retrieval working.
@@ -141,8 +157,8 @@ Set `MCP_CLIENT_MODE=http` + `MCP_URL` to run the MCP server as a separate servi
 | 📊 **Excel-style explorer** | Filter, group, sort, drill down and export sales and purchases (e.g. *November + India → top customer*). |
 | 📅 **Stock by day, month, quarter** | Opening, received, sold, closing, revenue and profit per design, its dealer and who bought it; sort by anything. |
 | ⚡ **Live dashboard** | KPIs, stock health, trends and alerts over Server-Sent Events. |
-| 🤖 **AI insights report** | LangGraph supervisor + 6 specialists: conclusion, actions, what sells, who buys and from where, stock risks, entries to check, purchase budget. |
-| 💬 **AI accountant chat** | Instant answers for common questions; a LangGraph supervisor routes the rest to specialist agents (MCP tools, RAG with sources). |
+| 🤖 **AI insights report** | LangGraph hub-and-spoke: a supervisor + 6 specialist agents: conclusion, actions, what sells, who buys and from where, stock risks, entries to check, purchase budget. |
+| 💬 **AI accountant chat** | Instant answers for common questions; a supervisor agent asks specialist agents (MCP tools, RAG with sources) and writes the answer. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
 | 🔌 **MCP server** | Use the shop's tools and knowledge from Claude Desktop, VS Code or any MCP client. |
 | 🛟 **Free-tier friendly** | Per-model rate limits, cooldowns on 429/503, Gemini primary → fallback → exact rule-based answers. |
@@ -153,12 +169,12 @@ Set `MCP_CLIENT_MODE=http` + `MCP_URL` to run the MCP server as a separate servi
 
 <table>
 <tr>
-<td width="50%"><b>Inventory: every label with live − / + stock</b><br/><img src="docs/screenshots/02-inventory.png" alt="Inventory" /></td>
-<td width="50%"><b>AI Insights report + chatbot</b><br/><img src="docs/screenshots/03-insights.png" alt="Insights" /></td>
+<td width="50%"><b>Insights: the supervisor runs three analysts in parallel</b><br/><img src="docs/screenshots/03-insights-running.png" alt="Insights agents running" /></td>
+<td width="50%"><b>Chat: the supervisor asked the knowledge agent (RAG, with sources)</b><br/><img src="docs/screenshots/04-ai-chat.png" alt="AI chat" /></td>
 </tr>
 <tr>
-<td width="50%"><b>AI accountant chat</b><br/><img src="docs/screenshots/04-ai-chat.png" alt="AI chat" /></td>
-<td width="50%"><b>AI purchase plan with owner approval</b><br/><img src="docs/screenshots/05-purchase-plan.png" alt="Purchase plan" /></td>
+<td width="50%"><b>AI purchase plan: owner edits quantities and approves</b><br/><img src="docs/screenshots/05-purchase-plan.png" alt="Purchase plan" /></td>
+<td width="50%"><b>Settings: models, agents, RAG index and MCP server status</b><br/><img src="docs/screenshots/06-ai-status.png" alt="AI status" /></td>
 </tr>
 </table>
 
@@ -166,8 +182,9 @@ Set `MCP_CLIENT_MODE=http` + `MCP_URL` to run the MCP server as a separate servi
 
 ## 🧰 Tech stack
 
-**AI:** LangGraph 1.x (StateGraph, parallel fan-out, sub-graphs) · LangChain 1.x (`create_agent`, chat models, retrievers) ·
-langchain-google-genai (Gemini chat + embeddings) · MCP Python SDK + langchain-mcp-adapters · Chroma · rank-bm25
+**AI:** LangGraph 1.x (StateGraph, `Send` fan-out, sub-graphs, runtime context) · LangChain 1.x (`create_agent`,
+`ToolStrategy` structured output, `ChatPromptTemplate`, retrievers, text splitters) · langchain-google-genai (Gemini chat +
+embeddings) · MCP Python SDK (FastMCP) + langchain-mcp-adapters · Chroma · rank-bm25
 **Backend:** Python 3.12 · FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 · sse-starlette · fpdf2 · openpyxl · pytest
 **Frontend:** React 19 · TypeScript · Vite · Mantine 9 · mantine-datatable · TanStack Query · Zustand
 
@@ -211,11 +228,13 @@ npm run dev
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 40 tests
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 41 tests
 cd frontend; npm run test; npm run build
 ```
-`tests/test_langgraph_agents.py` drives the real graphs with a scripted fake chat model: supervisor fan-out, ReAct agents
-calling MCP tools, the purchasing sub-graph, chat routing, RAG citations and the authenticated `/mcp` endpoint.
+`tests/test_langgraph_agents.py` drives the real agents with a scripted fake chat model: the insights hub and its
+parallel workers, agents calling MCP tools, typed structured output, the purchasing sub-graph, the chat supervisor calling
+one or two specialists, RAG citations, the skills format and the authenticated `/mcp` endpoint (tools, resources,
+prompts, `isError`).
 
 ---
 
@@ -225,17 +244,26 @@ calling MCP tools, the purchasing sub-graph, chat routing, RAG citations and the
 backend/
 ├── app/
 │   ├── ai/
-│   │   ├── graphs/            # LangGraph: insights_graph.py (supervisor + specialists), chat_graph.py (router)
-│   │   ├── agents/            # teams: config/{agents,tasks}.yaml + skills/*.md; base.py; teams.py (catalogue)
-│   │   ├── mcp_client.py      # agents ↔ MCP server (in-process or HTTP)
-│   │   ├── llm.py runner.py   # Gemini models, rate limits, cooldowns, fallback runner
-│   │   └── tools.py           # the read-only shop tools (served over MCP)
-│   ├── mcp_server/            # MCP server: tools, resources, prompts; HTTP (/mcp) and stdio transports
-│   ├── rag/                   # hybrid retrieval: BM25 + Chroma (Gemini embeddings) + RRF
-│   ├── api/ services/ models/ # FastAPI routes, exact business logic, SQLAlchemy models
-├── knowledge/                 # RAG corpus (markdown)
+│   │   ├── agents/
+│   │   │   ├── <team>/config/       # agents.yaml (persona) + tasks.yaml (task, expected output)
+│   │   │   ├── <team>/skills/<name>/SKILL.md   # agent skills (Agent Skills format)
+│   │   │   ├── _shared/skills/      # skills every agent gets
+│   │   │   ├── factory.py           # prompt template + create_agent + ToolStrategy structured output
+│   │   │   ├── registry.py          # catalogue: agent → task → skills → MCP tools → output model
+│   │   │   └── skills.py            # SKILL.md loader and validation
+│   │   ├── graphs/
+│   │   │   ├── insights/            # state.py, nodes.py (hub + workers), purchasing.py (sub-graph), graph.py
+│   │   │   └── chat/                # supervisor.py (hub agent), specialists.py (specialists as tools)
+│   │   ├── mcp_client.py            # agents ↔ MCP server (in-memory or Streamable HTTP)
+│   │   ├── llm.py runner.py         # Gemini models, rate limits, cooldowns, fallback runner
+│   │   └── outputs.py fallbacks.py  # Pydantic output models; exact rule-based fallbacks
+│   ├── mcp_server/                  # FastMCP: tools.py, resources.py, prompts.py, server.py, http.py (/mcp), __main__ (stdio)
+│   ├── rag/                         # ingest, embeddings, vectorstore, retriever (BM25 + hybrid RRF), knowledge_base
+│   └── api/ services/ models/       # FastAPI routes, exact business logic, SQLAlchemy models
+├── knowledge/                       # RAG corpus (markdown)
+├── langgraph.json                   # graphs for LangGraph Studio / `langgraph dev`
 └── tests/
-frontend/                      # React app (unchanged API)
+frontend/                            # React app (unchanged API)
 ```
 
 ---

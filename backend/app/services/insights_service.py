@@ -17,7 +17,7 @@ log = logging.getLogger("app.insights")
 
 
 def start_run(db: Session, user: User, period_type: str, anchor: date | None) -> dict:
-    from app.ai.graphs.insights_graph import STEPS
+    from app.ai.graphs.insights import STEPS
 
     if not db.query(Design.id).filter(Design.is_active.is_(True)).first():
         raise AppError("NO_DATA", "Add some designs and stock first. The AI needs something to analyse.", 422)
@@ -38,7 +38,7 @@ def start_run(db: Session, user: User, period_type: str, anchor: date | None) ->
 
 
 def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anchor: str) -> None:
-    from app.ai.graphs.insights_graph import run_insights
+    from app.ai.graphs.insights import run_insights
     from app.ai.llm import AI_LOCK, model_manager
 
     with AI_LOCK:

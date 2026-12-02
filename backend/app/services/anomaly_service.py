@@ -96,7 +96,7 @@ def candidates(db: Session, days: int = 90, snap: metrics_service.Snapshot | Non
     for m in movs:
         if m.created_at and (m.created_at.date() - m.occurred_on).days > 30 and m.source.value == "MANUAL":
             late[m.created_by] += 1
-    for uid, n in late.items():
+    for _uid, n in late.items():
         out.append({"rule": "BACKDATED_ENTRIES", "severity": "LOW", "label": None, "evidence": {"count": n},
                     "message": f"{n} entries were recorded more than 30 days after the date they describe"})
 

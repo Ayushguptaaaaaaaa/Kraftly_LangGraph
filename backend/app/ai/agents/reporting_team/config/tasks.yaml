@@ -13,6 +13,6 @@ write_insights_report:
     Follow your report style guide. Map each recommended action to one target:
     PURCHASE_PLAN, OUT_OF_STOCK, LOW_STOCK, DEAD_STOCK, ANOMALIES, INVENTORY, REPORTS or SALES.
   expected_output: >
-    JSON matching InsightsReport: headline, conclusion, confidence, confidence_reason, key_numbers,
+    InsightsReport with headline, conclusion, confidence, confidence_reason, key_numbers,
     recommended_actions, whats_selling, whats_not_selling, money_view, customers_view, risks, data_quality_notes.
   agent: report_writer

@@ -62,7 +62,6 @@ class Settings(BaseSettings):
     LLM_MOCK_MODE: bool = False
 
     # --- LangGraph agents
-    CHAT_ROUTER_LLM: bool = True          # chat supervisor uses the LLM to route when keyword rules are unsure
 
     # --- RAG (hybrid: BM25 keyword + Chroma vector search, fused with reciprocal rank fusion)
     EMBEDDING_MODEL: str = "models/gemini-embedding-001"
@@ -75,6 +74,8 @@ class Settings(BaseSettings):
     MCP_URL: str = ""                     # for MCP_CLIENT_MODE=http, e.g. http://localhost:8000/mcp
     MCP_HTTP_ENABLED: bool = True         # expose the MCP server at /mcp for external clients
     MCP_API_KEY: str = ""                 # optional static key for external MCP clients (else a Kraftly JWT)
+    # Host headers the /mcp endpoint accepts (DNS-rebinding protection); add your public host when deployed
+    MCP_ALLOWED_HOSTS: Annotated[list[str], NoDecode] = ["127.0.0.1:*", "localhost:*"]
 
     DEFAULT_INFLATION_PCT: float = 5
     DEFAULT_MIN_STOCK: int = 3
@@ -84,7 +85,7 @@ class Settings(BaseSettings):
 
     OTEL_SDK_DISABLED: bool = True
 
-    @field_validator("CORS_ORIGINS", mode="before")
+    @field_validator("CORS_ORIGINS", "MCP_ALLOWED_HOSTS", mode="before")
     @classmethod
     def _cors(cls, v):
         return _split_csv(v)

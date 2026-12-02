@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
@@ -35,7 +36,7 @@ def classify(exc: BaseException) -> str:
 def _next_pacific_midnight() -> datetime:
     now = datetime.now(PACIFIC)
     nxt = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=PACIFIC)
-    return nxt.astimezone(timezone.utc)
+    return nxt.astimezone(UTC)
 
 
 class ModelManager:
@@ -88,7 +89,7 @@ class ModelManager:
 
     def _available(self, kind: str) -> bool:
         until = self.cooldown_until.get(kind)
-        return until is None or until <= datetime.now(timezone.utc)
+        return until is None or until <= datetime.now(UTC)
 
     def available(self, kind: str) -> bool:
         return self._available(kind)
@@ -129,7 +130,7 @@ class ModelManager:
     def report_failure(self, kind: str, exc: BaseException) -> str:
         cls = classify(exc)
         msg = str(exc)[:300]
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         until = None
         if cls == "quota_daily":
             until = _next_pacific_midnight()
@@ -177,3 +178,12 @@ class ModelManager:
 
 
 model_manager = ModelManager()
+
+
+def message_text(content: Any) -> str:
+    """LangChain message content can be a string or a list of parts (Gemini)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+    return str(content or "")

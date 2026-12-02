@@ -12,7 +12,8 @@ from pathlib import Path
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.clock import now_utc, today as _today
+from app.core.clock import now_utc
+from app.core.clock import today as _today
 from app.core.errors import AppError
 from app.models import Bill, Design, StockMovement, User
 from app.models.enums import MovementSource, MovementType
@@ -125,7 +126,7 @@ def create_bill(db: Session, user: User | None, data: dict, *, commit: bool = Tr
 
     # price per piece after discount; any leftover paisa goes on one line so the bill adds up exactly
     nets = [_q2(lp * factor) for _, _, lp in designs]
-    diff = (subtotal - discount) - sum(n * q for n, (_, q, _) in zip(nets, designs))
+    diff = (subtotal - discount) - sum(n * q for n, (_, q, _) in zip(nets, designs, strict=False))
     if diff:
         for idx in sorted(range(len(designs)), key=lambda i: designs[i][1]):  # smallest quantity first
             qty = designs[idx][1]
@@ -133,7 +134,7 @@ def create_bill(db: Session, user: User | None, data: dict, *, commit: bool = Tr
                 nets[idx] += diff / qty
                 break
     taxable = Decimal(0)
-    for (d, qty, lp), net in zip(designs, nets):
+    for (d, qty, lp), net in zip(designs, nets, strict=False):
         m = stock_service._add_movement(db, user, d, MovementType.SALE, qty, on, net, data.get("notes"), source=source)
         m.bill_id, m.list_price = bill.id, lp
         taxable += net * qty
@@ -347,7 +348,7 @@ def bill_pdf(db: Session, bill_id: int) -> tuple[str, bytes]:
         if d.purity or d.metal:
             desc += f"  ({' '.join(x for x in (d.purity, d.metal.value.title()) if x)})"
         vals = [str(i), desc[:60], str(m.quantity), rs(lp), rs(lp * m.quantity)]
-        for (title, w, al), v in zip(cols, vals):
+        for (_title, w, al), v in zip(cols, vals, strict=False):
             pdf.cell(W * w, 7.5, v, align=al)
         pdf.ln(7.5)
         pdf.line(pdf.l_margin, pdf.get_y(), pdf.l_margin + W, pdf.get_y())

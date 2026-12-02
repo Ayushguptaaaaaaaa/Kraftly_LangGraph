@@ -162,7 +162,7 @@ def _classify_demand(snap_states: dict[int, DesignState], designs: dict[int, Des
         equal = sum(1 for v in vals if v == st.velocity_30d)
         return (below + 0.5 * equal) / len(vals)
 
-    for i, st in snap_states.items():
+    for st in snap_states.values():
         if st.first_movement_on is None or (
             (today - st.first_movement_on).days < 14 and st.sold_total == 0
         ):

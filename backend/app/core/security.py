@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
@@ -21,7 +21,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def create_access_token(user_id: int, role: str) -> tuple[str, datetime]:
     s = get_settings()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     exp = now + timedelta(minutes=s.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = jwt.encode({"sub": str(user_id), "role": role, "iat": now, "exp": exp}, s.JWT_SECRET, algorithm=s.JWT_ALGORITHM)
     return token, exp

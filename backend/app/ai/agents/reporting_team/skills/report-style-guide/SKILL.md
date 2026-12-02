@@ -1,3 +1,8 @@
+---
+name: report-style-guide
+description: "Length, tone and structure of the owner's insights report."
+---
+
 # Skill: Report style guide
 - headline: max 120 characters. Formula: what changed + the biggest issue. Example:
   "Sales up 12% to ₹9.1 L; 6 best-sellers are sold out".

@@ -11,7 +11,7 @@ recommend_reorders:
     limited. Never include designs with status DEAD. Skip LOW-demand designs unless they
     are sold out, and say why in skipped. Keep the label exactly as given.
   expected_output: >
-    JSON matching ReorderOutput: summary, items (label, suggested_qty, priority, reason), skipped.
+    ReorderOutput with summary, items (label, suggested_qty, priority, reason), skipped.
   agent: procurement_planner
 
 estimate_budget:
@@ -23,5 +23,5 @@ estimate_budget:
     calculated line and the total of those lines, amounts by category, and a one-line note on how cost
     is estimated (last cost plus inflation).
   expected_output: >
-    JSON matching BudgetOutput: items, total_budget, by_category, notes.
+    BudgetOutput with items, total_budget, by_category, notes.
   agent: cost_accountant

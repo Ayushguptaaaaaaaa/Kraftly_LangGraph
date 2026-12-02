@@ -16,8 +16,7 @@ def main() -> int:
     if not s.api_key:
         print("No GEMINI_API_KEY in backend/.env")
         return 1
-    from app.ai.agents.base import message_text
-    from app.ai.llm import model_manager
+    from app.ai.llm import message_text, model_manager
 
     kinds = ["fallback"] if "--fallback" in sys.argv else ["primary", "fallback", "chat"]
     ok = True

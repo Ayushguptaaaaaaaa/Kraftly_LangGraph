@@ -1,3 +1,8 @@
+---
+name: costing-rules
+description: "How purchase cost is calculated (last cost plus inflation) and why the cost tool must be used."
+---
+
 # Skill: Costing rules
 - Expected cost per piece = last purchase cost × (1 + inflation % / 100), rounded to paise.
 - Inflation comes from the design override, else the category override, else the shop default.

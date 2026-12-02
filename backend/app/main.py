@@ -53,7 +53,7 @@ def warm_up_knowledge() -> None:
     """Build the RAG index in the background (embeds the knowledge base once; persisted in data/rag)."""
     import threading
 
-    from app.rag.knowledge import warm_up
+    from app.rag import warm_up
 
     threading.Thread(target=warm_up, daemon=True, name="rag-warm-up").start()
 

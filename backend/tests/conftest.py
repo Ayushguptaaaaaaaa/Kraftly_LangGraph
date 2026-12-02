@@ -17,6 +17,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("PHOTO_DIR", str(tmp_path / "photos"))
     monkeypatch.setenv("LLM_MOCK_MODE", "true")
     monkeypatch.setenv("RAG_DIR", "")          # in-memory vector store, offline embeddings
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "testserver")
     config_module.get_settings.cache_clear()
 
     from app.core import database

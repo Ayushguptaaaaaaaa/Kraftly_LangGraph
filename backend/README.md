@@ -25,26 +25,30 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Tests run with `LLM_MOCK_MODE=true` (no Gemini calls) and an in-memory vector store. `tests/test_langgraph_agents.py` drives
-the real LangGraph graphs with a scripted fake chat model.
+the real agents and graphs with a scripted fake chat model.
 
 ## AI
 
 - Check Gemini access (chat models + embeddings): `.venv\Scripts\python.exe -m app.ai.smoke_test`.
-- Graphs: `app/ai/graphs/insights_graph.py` (supervisor → specialists) and `app/ai/graphs/chat_graph.py` (router → specialist).
-- Agents: `app/ai/agents/<team>/config/{agents,tasks}.yaml` + `skills/*.md`; catalogue in `app/ai/agents/teams.py`.
+- Graphs: `app/ai/graphs/insights/` (hub-and-spoke: supervisor + workers) and `app/ai/graphs/chat/` (supervisor agent with
+  the specialists as tools). `langgraph.json` lists the graphs for LangGraph Studio.
+- Agents: `app/ai/agents/<team>/config/{agents,tasks}.yaml` + `skills/<name>/SKILL.md`; built by `agents/factory.py`,
+  catalogue in `agents/registry.py`.
 - Main model `LLM_MODEL` falls back to `LLM_FALLBACK_MODEL` on quota (429) or overload (503), then to rule-based output.
 - `LLM_MOCK_MODE=true` switches every AI step to the rule-based version (no network; RAG uses offline embeddings).
 
 ## MCP server
 
 - In-app agents use it over in-memory MCP transport (`MCP_CLIENT_MODE=inprocess`).
-- External clients: Streamable HTTP at `/mcp` (`Authorization: Bearer <MCP_API_KEY or login token>`) or stdio:
-  `.venv\Scripts\python.exe -m app.mcp_server`.
+- External clients: Streamable HTTP at `/mcp` (`Authorization: Bearer <MCP_API_KEY or login token>`; the Host header must
+  be in `MCP_ALLOWED_HOSTS`) or stdio: `.venv\Scripts\python.exe -m app.mcp_server`.
+- Code: `app/mcp_server/tools.py`, `resources.py`, `prompts.py` (FastMCP), `server.py`, `http.py`, `__main__.py`.
 
 ## RAG
 
 - Corpus: `knowledge/*.md` + finished insight reports. Index persisted in `data/rag/` (rebuilt automatically when the
   documents or the embedding model change). Delete `data/rag/` to force a rebuild.
+- Code: `app/rag/ingest.py` → `embeddings.py` → `vectorstore.py` → `retriever.py` (BM25 + hybrid RRF) → `knowledge_base.py`.
 
 ## Reset / troubleshooting
 

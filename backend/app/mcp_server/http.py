@@ -1,7 +1,9 @@
 """Streamable HTTP endpoint for the shop MCP server, mounted at /mcp inside the FastAPI app.
 
 Auth: `Authorization: Bearer <token>` where the token is either MCP_API_KEY (for service-to-service or desktop
-clients) or a normal Kraftly login token (owner or admin).
+clients) or a normal Kraftly login token (owner or admin). The FastAPI lifespan runs the session manager
+(app/main.py). For a public deployment, the SDK's OAuth resource-server support (TokenVerifier + AuthSettings)
+is the next step.
 """
 from __future__ import annotations
 
@@ -9,6 +11,7 @@ import hmac
 import json
 
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from mcp.server.transport_security import TransportSecuritySettings
 
 from app.core.config import get_settings
 from app.mcp_server.server import build_server
@@ -17,9 +20,15 @@ _manager: StreamableHTTPSessionManager | None = None
 
 
 def get_manager() -> StreamableHTTPSessionManager:
+    """The FastMCP server's Streamable HTTP session manager (stateless, JSON responses: easy to scale out)."""
     global _manager
     if _manager is None:
-        _manager = StreamableHTTPSessionManager(app=build_server(), stateless=True, json_response=True)
+        hosts = get_settings().MCP_ALLOWED_HOSTS
+        security = TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts,
+                                             allowed_origins=[f"http://{h}" for h in hosts] + [f"https://{h}" for h in hosts])
+        mcp = build_server(stateless_http=True, json_response=True, transport_security=security)
+        mcp.streamable_http_app()          # creates mcp.session_manager
+        _manager = mcp.session_manager
     return _manager
 
 

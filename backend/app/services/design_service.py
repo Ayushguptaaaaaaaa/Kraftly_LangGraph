@@ -15,6 +15,7 @@ from app.models.enums import Metal, MovementSource, MovementType
 from app.services import audit_service, data_version_service, metrics_service, settings_service, stock_service
 from app.services.serializers import design_detail, design_list_item, movement_out, photo_url
 
+
 def period_service_month_end(start: date) -> date:
     import calendar
 

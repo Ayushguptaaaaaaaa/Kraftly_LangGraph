@@ -1,3 +1,8 @@
+---
+name: reorder-quantity-rules
+description: "How to size reorder quantities: baseline, usual-stock cap, seasons, dead stock and budget."
+---
+
 # Skill: Reorder quantity rules
 - The baseline target is: pieces sold per month × cover months + minimum stock, minus stock on hand.
 - Sold-out HIGH demand designs come first (priority HIGH).

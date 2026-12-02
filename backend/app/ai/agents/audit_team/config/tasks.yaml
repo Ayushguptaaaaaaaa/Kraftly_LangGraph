@@ -7,5 +7,5 @@ detect_anomalies:
     You may call get_label_details for at most 3 labels if it helps. If the list is empty, return
     an empty items list and the summary "No unusual entries found."
   expected_output: >
-    JSON matching AnomalyOutput: summary, items.
+    AnomalyOutput with summary, items.
   agent: stock_auditor

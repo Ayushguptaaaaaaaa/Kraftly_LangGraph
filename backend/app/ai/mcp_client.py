@@ -41,7 +41,7 @@ async def shop_tools(names: Iterable[str] | None = None) -> AsyncIterator[list[B
         return
     from mcp.shared.memory import create_connected_server_and_client_session
 
-    from app.mcp_server.server import build_server
+    from app.mcp_server.server import get_server
 
-    async with create_connected_server_and_client_session(build_server()) as session:  # already initialized
+    async with create_connected_server_and_client_session(get_server()) as session:  # already initialized
         yield _pick(await load_mcp_tools(session, server_name="kraftly-shop"), names)

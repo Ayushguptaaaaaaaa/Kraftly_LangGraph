@@ -1,3 +1,8 @@
+---
+name: anomaly-checks
+description: "Which unusual stock entries deserve the owner's attention and which friendly checks to suggest."
+---
+
 # Skill: Anomaly checks
 - BIG_SALE: a single sale much larger than usual. Check: confirm the bill and quantity; maybe a bulk or wedding order.
 - COST_JUMP: purchase cost changed more than 20%. Check: supplier invoice, gold rate change, typing mistake.

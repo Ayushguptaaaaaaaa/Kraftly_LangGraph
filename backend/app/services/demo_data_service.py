@@ -14,10 +14,10 @@ from app.core.errors import AppError
 from app.models import (
     Bill,
     Category,
-    Customer,
-    Dealer,
     ChatMessage,
     ChatSession,
+    Customer,
+    Dealer,
     Design,
     InsightRun,
     Job,
@@ -166,11 +166,11 @@ def load(db: Session, user: User, force: bool = False) -> dict:
 
     stars = [x for x in designs if x[1]["kind"] == "star"]
     avgs = [x for x in designs if x[1]["kind"] == "avg"]
-    for d, meta in rng.sample(stars, min(8, len(stars))):
+    for _d, meta in rng.sample(stars, min(8, len(stars))):
         meta["no_restock_after"] = today - timedelta(days=55)   # best-sellers that run out
-    for d, meta in rng.sample(avgs, min(14, len(avgs))):
+    for _d, meta in rng.sample(avgs, min(14, len(avgs))):
         meta["no_restock_after"] = today - timedelta(days=35)   # will drift to low stock
-    for d, meta in designs:
+    for _d, meta in designs:
         if meta["kind"] == "dud":
             meta["stop_selling"] = today - timedelta(days=rng.randint(110, 200))
 

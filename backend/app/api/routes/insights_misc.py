@@ -149,12 +149,12 @@ def patch_settings(body: SettingsPatch, db: Session = Depends(get_db), user: Use
 @router.get("/settings/ai-status", tags=["settings"])
 def ai_status(_: User = CurrentUser):
     from app.ai.llm import model_manager
-
     from app.core.config import get_settings
-    from app.rag.knowledge import get_kb
+    from app.rag import get_kb
 
     s = get_settings()
-    return {**model_manager.status(), "orchestration": "LangGraph supervisor + specialist agents",
+    return {**model_manager.status(),
+            "orchestration": "LangGraph hub-and-spoke: insights supervisor graph + chat supervisor agent",
             "rag": get_kb().status(),
             "mcp": {"server": "kraftly-shop", "agents_connect": s.MCP_CLIENT_MODE,
                     "http_endpoint": "/mcp" if s.MCP_HTTP_ENABLED else None}}
@@ -196,7 +196,7 @@ async def job_events(job_id: str, request: Request, db: Session = Depends(get_db
                     return
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=15)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield {"comment": "keep-alive"}
                     continue
                 yield _sse(item["event"], item["data"])
@@ -222,7 +222,7 @@ async def global_events(request: Request, db: Session = Depends(get_db), _: User
                     return
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=20)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield _sse("ping", {})
                     continue
                 yield _sse(item["event"], item["data"])

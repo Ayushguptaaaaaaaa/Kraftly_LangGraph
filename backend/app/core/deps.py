@@ -26,10 +26,10 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         raise AppError("UNAUTHORIZED", "Please log in to continue.", 401)
     try:
         claims = decode_access_token(token)
-    except jwt.ExpiredSignatureError:
-        raise AppError("TOKEN_EXPIRED", "Your session has expired. Please log in again.", 401)
-    except jwt.PyJWTError:
-        raise AppError("UNAUTHORIZED", "Invalid session. Please log in again.", 401)
+    except jwt.ExpiredSignatureError as e:
+        raise AppError("TOKEN_EXPIRED", "Your session has expired. Please log in again.", 401) from e
+    except jwt.PyJWTError as e:
+        raise AppError("UNAUTHORIZED", "Invalid session. Please log in again.", 401) from e
     user = db.get(User, int(claims.get("sub", 0)))
     if not user or not user.is_active:
         raise AppError("UNAUTHORIZED", "Account not found or disabled.", 401)

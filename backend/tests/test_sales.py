@@ -118,7 +118,7 @@ def test_chat_instant_answers_for_customers_regions_dealers(api):
     assert "Dealers" in instant_answers.answer("which dealer did I buy most from", snap).answer_markdown
     # filtered questions go to the AI (with the breakdown tool)
     assert instant_answers.answer("Top customer in India in November?", snap) is None
-    from app.ai.tools import GetSalesBreakdown
+    from app.mcp_server.tools import get_sales_breakdown
 
-    out = GetSalesBreakdown().run(group_by="customer", country="india", period_type="all")
-    assert '"rows"' in out and "error" not in out
+    out = get_sales_breakdown(group_by="customer", country="india", period_type="all")
+    assert out["rows"] and out["kind"] == "sales"

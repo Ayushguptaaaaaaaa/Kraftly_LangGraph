@@ -5,7 +5,6 @@ import threading
 
 from sqlalchemy.orm import Session
 
-from app.core.clock import today as _today
 from app.core.database import SessionLocal
 from app.core.errors import AppError
 from app.models import ChatMessage, ChatSession, Design, User
@@ -162,27 +161,27 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
 
 
 def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: dict):
-    """LangGraph chat supervisor → one specialist agent (MCP tools, RAG for knowledge questions)."""
+    """Chat supervisor agent -> specialist agents (MCP tools, RAG for knowledge questions)."""
     from app.ai import instant_answers
-    from app.ai.agents.teams import AGENT_LABEL
-    from app.ai.graphs.chat_graph import answer_question
+    from app.ai.graphs.chat import agents_label, answer_question
     from app.ai.llm import model_manager
     from app.ai.runner import run_agent_step
 
-    routed: dict[str, str] = {}
+    consulted: list[str] = []
 
     async def work(llm, callbacks):
-        ans, route = await answer_question(llm, callbacks, question=question, history=history,
-                                           role="owner" if role == "OWNER" else "admin", snapshot=snap)
-        routed["route"] = route
+        consulted.clear()
+        ans, agents = await answer_question(llm, callbacks, question=question, history=history,
+                                            role="owner" if role == "OWNER" else "admin", snapshot=snap)
+        consulted.extend(agents)
         return [ans]
 
     outs, model = run_agent_step(
         job_id=job_id, step_keys=["answer"], work=work,
         fallback=lambda: [instant_answers.answer(question, snap, strict=False)],
         kinds=model_manager.chat_kinds(), retries=1)
-    if routed.get("route") and model != "rule-based":
-        model = f"{model} · {AGENT_LABEL.get(routed['route'], routed['route'])}"
+    if model != "rule-based":
+        model = f"{model} · {agents_label(consulted)}"
     return outs, model
 
 

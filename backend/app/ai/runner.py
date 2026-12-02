@@ -1,13 +1,13 @@
 """run_agent_step: one AI step with primary model → fallback model → rule-based fallback. Never raises.
 
-`work(llm, callbacks)` is an async function that runs one or more LangGraph agents with the given LangChain chat
-model and returns the step's output models. The runner handles job progress, model fallback, retries on bad
-JSON, cooldowns on quota / overload errors, and the final rule-based fallback (exact numbers, simple wording).
+`work(llm, callbacks)` is an async function that runs one or more agents with the given LangChain chat model and
+returns the step's output models. The runner handles job progress, model fallback, a retry when an agent gives
+no usable structured output, cooldowns on quota / overload errors, and the final rule-based fallback (exact
+numbers, simple wording).
 """
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -17,11 +17,32 @@ from langchain_core.callbacks import BaseCallbackHandler
 from pydantic import BaseModel, ValidationError
 
 from app.ai.llm import model_manager
-from app.ai.tools import FRIENDLY
 from app.services import job_service
 
 log = logging.getLogger("app.ai.runner")
-FRIENDLY.setdefault("search_knowledge", "Searching the jewellery knowledge base…")
+
+# progress text shown in the UI while an agent calls a tool
+FRIENDLY = {
+    "get_shop_overview": "Reading the shop overview…",
+    "search_designs": "Searching designs…",
+    "get_label_details": "Looking up design details…",
+    "get_period_stock": "Checking stock for the period…",
+    "get_sales_summary": "Adding up sales…",
+    "compare_periods": "Comparing periods…",
+    "get_stock_alerts": "Checking stock levels…",
+    "get_demand_classification": "Checking what's selling…",
+    "get_reorder_baseline": "Working out what to restock…",
+    "calculate_purchase_cost": "Calculating purchase cost…",
+    "get_anomaly_candidates": "Looking for unusual entries…",
+    "get_sales_trend": "Reading the sales trend…",
+    "get_profitability": "Working out revenue and profit…",
+    "get_sales_breakdown": "Looking at customers, regions and dealers…",
+    "search_knowledge": "Searching the jewellery knowledge base…",
+    "ask_inventory_agent": "Asking the inventory agent…",
+    "ask_sales_agent": "Asking the sales agent…",
+    "ask_purchasing_agent": "Asking the purchasing agent…",
+    "ask_knowledge_agent": "Asking the knowledge agent…",
+}
 
 
 class ToolEvents(BaseCallbackHandler):
@@ -33,9 +54,11 @@ class ToolEvents(BaseCallbackHandler):
     def on_tool_start(self, serialized: dict[str, Any] | None, input_str: str, **kwargs: Any) -> None:
         if not self.job_id:
             return
-        name = (serialized or {}).get("name") or kwargs.get("name") or ""
+        name = str((serialized or {}).get("name") or kwargs.get("name") or "")
+        if name not in FRIENDLY:   # e.g. the structured-output tool: not a data lookup
+            return
         try:
-            job_service.tool_event(self.job_id, FRIENDLY.get(str(name), "Looking up data…"))
+            job_service.tool_event(self.job_id, FRIENDLY[name])
         except Exception:  # pragma: no cover
             pass
 
@@ -80,8 +103,8 @@ def run_agent_step(
                 return finish(outputs, model_name)
             except Exception as e:  # noqa: BLE001
                 inner = root_cause(e)  # MCP sessions run in task groups: unwrap ExceptionGroup to the real error
-                if isinstance(inner, (ValidationError, json.JSONDecodeError)) or type(inner) is ValueError:
-                    log.warning("AI step %s parse problem (%s attempt %d): %s", step_keys, model_name, attempt + 1,
+                if isinstance(inner, ValidationError) or type(inner) is ValueError:
+                    log.warning("AI step %s output problem (%s attempt %d): %s", step_keys, model_name, attempt + 1,
                                 inner)
                     if attempt < retries - 1:
                         continue

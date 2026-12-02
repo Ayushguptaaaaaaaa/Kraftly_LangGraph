@@ -1,3 +1,8 @@
+---
+name: answering-guidelines
+description: "How chat specialists answer: direct answer first, tables and charts, language, when to use tools."
+---
+
 # Skill: Answering guidelines
 - Start with the direct answer in 1 or 2 sentences, then the supporting numbers.
 - Use a table when listing more than 3 designs. Use a chart only when comparing 3 or more values

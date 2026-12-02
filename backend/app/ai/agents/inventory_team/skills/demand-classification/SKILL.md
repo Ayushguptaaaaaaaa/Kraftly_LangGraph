@@ -1,3 +1,8 @@
+---
+name: demand-classification
+description: "How demand classes (HIGH, STEADY, LOW, DEAD, NEW) are derived and explained with numbers and seasons."
+---
+
 # Skill: Demand classification
 The system computes demand classes from sales velocity (pieces sold per 30 days over the last 90 days):
 - HIGH: top 20% velocity in its category, or sold out while selling 3+ in the last 30 days.

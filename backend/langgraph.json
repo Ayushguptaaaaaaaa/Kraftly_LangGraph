@@ -1,0 +1,10 @@
+{
+  "$schema": "https://langgra.ph/schema.json",
+  "dependencies": ["."],
+  "graphs": {
+    "insights": "./app/ai/graphs/insights/graph.py:graph",
+    "purchasing_team": "./app/ai/graphs/insights/purchasing.py:purchasing_team_graph"
+  },
+  "env": "./.env",
+  "python_version": "3.12"
+}
