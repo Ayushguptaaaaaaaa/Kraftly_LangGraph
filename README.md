@@ -45,7 +45,7 @@ LangGraph** interprets the numbers, grounded in a **jewellery knowledge base (RA
 ```mermaid
 flowchart LR
     UI["React + Mantine"] -- REST / SSE --> API["FastAPI /api/v1"]
-    API --> SVC["Services<br/>exact numbers"] --> DB[("SQLite")]
+    API --> SVC["Services<br/>exact numbers"] --> DB[("PostgreSQL")]
     API -- background job --> IG["Insights graph<br/>(LangGraph supervisor)"]
     API -- chat job --> CG["Chat graph<br/>(LangGraph supervisor)"]
     IG & CG -- "MCP client<br/>(langchain-mcp-adapters)" --> MCP["Kraftly MCP server<br/>15 tools · resources · prompts"]
@@ -185,37 +185,45 @@ to run the MCP server as a separate service (e.g. its own container on Azure).
 **AI:** LangGraph 1.x (StateGraph, `Send` fan-out, sub-graphs, runtime context) · LangChain 1.x (`create_agent`,
 `ToolStrategy` structured output, `ChatPromptTemplate`, retrievers, text splitters) · langchain-google-genai (Gemini chat +
 embeddings) · MCP Python SDK (FastMCP) + langchain-mcp-adapters · Chroma · rank-bm25
-**Backend:** Python 3.12 · FastAPI · SQLAlchemy 2 · SQLite · Pydantic v2 · sse-starlette · fpdf2 · openpyxl · pytest
+**Backend:** Python 3.12 · FastAPI · SQLAlchemy 2 · PostgreSQL · Alembic · Pydantic v2 · sse-starlette · fpdf2 · openpyxl · pytest
 **Frontend:** React 19 · TypeScript · Vite · Mantine 9 · mantine-datatable · TanStack Query · Zustand
 
 ---
 
 ## 🚀 Getting started
 
-### 1. Backend (PowerShell)
+### 1. Database (PostgreSQL 15+)
+Install PostgreSQL (or create a free [Neon](https://neon.tech) database), then in `psql` as the `postgres` user:
+```sql
+CREATE USER kraftly WITH PASSWORD 'choose-a-password';
+CREATE DATABASE kraftly OWNER kraftly;
+```
+
+### 2. Backend (PowerShell)
 ```powershell
 cd backend
 python -m venv .venv                 # Python 3.12 or 3.13 (or: uv venv --python 3.12)
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt      # (or: uv pip install -r requirements.txt)
-copy .env.example .env               # then put your Gemini API key in .env
+copy .env.example .env               # then set DATABASE_URL and your Gemini API key in .env
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+The app creates and upgrades its tables itself on startup (Alembic migrations in `backend/migrations`).
 If activation is blocked: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (once). Free key:
 [Google AI Studio](https://aistudio.google.com) → *Get API key*. `LLM_MOCK_MODE=true` runs with no AI calls (rule-based
 answers, offline RAG).
 
-### 2. Frontend
+### 3. Frontend
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-### 3. Open the app
+### 4. Open the app
 **http://localhost:5173** → Owner `owner` / `owner`, Admin `admin` / `admin`. Click **Load demo data** for a 12-month sample shop.
 
-### 4. Use the MCP server from an MCP client
+### 5. Use the MCP server from an MCP client
 * **HTTP:** `POST http://localhost:8000/mcp` with `Authorization: Bearer <MCP_API_KEY or a Kraftly login token>`.
 * **Claude Desktop (stdio):**
 ```json
@@ -229,10 +237,11 @@ npm run dev
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 41 tests
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 52 tests, on PostgreSQL
 cd frontend; npm run test; npm run build
 ```
-`tests/test_langgraph_agents.py` drives the real agents with a scripted fake chat model: the insights hub and its
+Tests use `TEST_DATABASE_URL` (or `DATABASE_URL`) and run in a throwaway schema that is dropped afterwards, so your
+data is never touched. `tests/test_langgraph_agents.py` drives the real agents with a scripted fake chat model: the insights hub and its
 parallel workers, agents calling MCP tools, typed structured output, the purchasing sub-graph, the chat supervisor calling
 one or two specialists, RAG citations, the skills format and the authenticated `/mcp` endpoint (tools, resources,
 prompts, `isError`).

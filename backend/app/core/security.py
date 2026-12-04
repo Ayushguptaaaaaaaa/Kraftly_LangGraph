@@ -23,10 +23,10 @@ def create_access_token(user_id: int, role: str) -> tuple[str, datetime]:
     s = get_settings()
     now = datetime.now(UTC)
     exp = now + timedelta(minutes=s.ACCESS_TOKEN_EXPIRE_MINUTES)
-    token = jwt.encode({"sub": str(user_id), "role": role, "iat": now, "exp": exp}, s.JWT_SECRET, algorithm=s.JWT_ALGORITHM)
+    token = jwt.encode({"sub": str(user_id), "role": role, "iat": now, "exp": exp}, s.JWT_SECRET.get_secret_value(), algorithm=s.JWT_ALGORITHM)
     return token, exp
 
 
 def decode_access_token(token: str) -> dict:
     s = get_settings()
-    return jwt.decode(token, s.JWT_SECRET, algorithms=[s.JWT_ALGORITHM])
+    return jwt.decode(token, s.JWT_SECRET.get_secret_value(), algorithms=[s.JWT_ALGORITHM])

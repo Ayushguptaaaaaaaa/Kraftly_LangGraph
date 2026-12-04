@@ -43,7 +43,7 @@ def _authorized(scope) -> bool:
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else headers.get("x-api-key", "")
     if not token:
         return False
-    key = get_settings().MCP_API_KEY
+    key = get_settings().MCP_API_KEY.get_secret_value()
     if key and hmac.compare_digest(token, key):
         return True
     try:

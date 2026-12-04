@@ -122,7 +122,7 @@ _KB_LOCK = threading.Lock()
 def get_kb() -> KnowledgeBase:
     """One knowledge base per database (tests use a fresh database each time)."""
     s = get_settings()
-    key = f"{s.database_url}|{s.RAG_DIR}|{s.LLM_MOCK_MODE}"
+    key = f"{s.DATABASE_URL}|{s.DATABASE_SCHEMA}|{s.RAG_DIR}|{s.LLM_MOCK_MODE}"
     with _KB_LOCK:
         if key not in _KBS:
             _KBS[key] = KnowledgeBase()

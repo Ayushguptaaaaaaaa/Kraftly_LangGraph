@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 
 os.environ["LLM_MOCK_MODE"] = "true"
 
@@ -9,11 +10,55 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core import config as config_module  # noqa: E402
 
+TABLES_TO_KEEP = {"alembic_version"}
+
+
+def _test_database_url() -> str:
+    """TEST_DATABASE_URL if set, else DATABASE_URL from backend/.env. Tests never touch your data:
+    they run in a private schema (test_<random>) that is dropped at the end."""
+    url = os.environ.get("TEST_DATABASE_URL") or config_module.Settings().DATABASE_URL
+    if not url.startswith("postgresql"):
+        pytest.exit("Tests need PostgreSQL: set TEST_DATABASE_URL=postgresql+psycopg://user:pass@host:port/db", 2)
+    return url
+
+
+@pytest.fixture(scope="session")
+def pg_schema():
+    """One private schema per test run, migrated once with Alembic (this also tests the migrations)."""
+    from sqlalchemy import text
+
+    from app.core import database
+
+    url, schema = _test_database_url(), f"test_{uuid.uuid4().hex[:10]}"
+    os.environ.update(DATABASE_URL=url, DATABASE_SCHEMA=schema, APP_ENV="test")
+    config_module.get_settings.cache_clear()
+    database.init_engine(url, schema)
+    database.migrate()
+    yield url, schema
+    engine = database.init_engine(url, "")
+    with engine.begin() as conn:
+        conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+    engine.dispose()
+
+
+def _empty_tables(engine) -> None:
+    from sqlalchemy import text
+
+    from app.core.database import Base
+
+    names = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables if t.name not in TABLES_TO_KEEP)
+    with engine.begin() as conn:
+        conn.execute(text("SET LOCAL lock_timeout = '15s'"))   # fail fast if a test leaked an open session
+        conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
+def client(pg_schema, tmp_path, monkeypatch):
+    url, schema = pg_schema
     config_module.get_settings.cache_clear()
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("DATABASE_SCHEMA", schema)
+    monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("PHOTO_DIR", str(tmp_path / "photos"))
     monkeypatch.setenv("LLM_MOCK_MODE", "true")
     monkeypatch.setenv("RAG_DIR", "")          # in-memory vector store, offline embeddings
@@ -21,8 +66,11 @@ def client(tmp_path, monkeypatch):
     config_module.get_settings.cache_clear()
 
     from app.core import database
+    from app.rag import knowledge_base
 
-    database.init_engine(config_module.get_settings().database_url)
+    engine = database.init_engine(url, schema)
+    _empty_tables(engine)                      # every test starts with an empty database
+    knowledge_base._KBS.clear()
     from app.main import create_app
 
     app = create_app()

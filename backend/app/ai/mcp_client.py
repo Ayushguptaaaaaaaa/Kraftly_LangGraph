@@ -35,7 +35,8 @@ async def shop_tools(names: Iterable[str] | None = None) -> AsyncIterator[list[B
         yield []
         return
     if s.MCP_CLIENT_MODE == "http" and s.MCP_URL:
-        headers = {"Authorization": f"Bearer {s.MCP_API_KEY}"} if s.MCP_API_KEY else None
+        key = s.MCP_API_KEY.get_secret_value()
+        headers = {"Authorization": f"Bearer {key}"} if key else None
         conn = {"transport": "streamable_http", "url": s.MCP_URL, "headers": headers}
         yield _pick(await load_mcp_tools(None, connection=conn, server_name="kraftly-shop"), names)
         return

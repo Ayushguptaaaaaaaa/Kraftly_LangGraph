@@ -1,6 +1,6 @@
 # Kraftly: Backend (LangGraph edition)
 
-FastAPI + SQLAlchemy (SQLite) + **LangGraph** multi-agent orchestration on LangChain components, an **MCP server** for the
+FastAPI + SQLAlchemy (PostgreSQL, Alembic migrations) + **LangGraph** multi-agent orchestration on LangChain components, an **MCP server** for the
 shop's tools, and **hybrid RAG** (BM25 + Chroma with Gemini embeddings). Design: [../architecture.md](../architecture.md).
 
 ## Run
@@ -10,13 +10,29 @@ cd backend
 python -m venv .venv                 # first time only (Python 3.12 or 3.13; or: uv venv --python 3.12)
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt      # first time only (or: uv pip install -r requirements.txt)
-copy .env.example .env               # first time only: add GEMINI_API_KEY
+copy .env.example .env               # first time only: set DATABASE_URL and GEMINI_API_KEY
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-- API docs: http://127.0.0.1:8000/docs · MCP endpoint: `POST http://127.0.0.1:8000/mcp` (bearer token)
+- Probes: `GET /healthz` (process up) and `GET /readyz` (database reachable, migrations current)
+- API docs: http://127.0.0.1:8000/docs (off when `APP_ENV=production`) · MCP endpoint: `POST http://127.0.0.1:8000/mcp` (bearer token)
 - Logins: `owner` / `owner` (Owner) and `admin` / `admin` (Admin)
 - The shop starts **blank**: *Settings → Load demo data* (or `POST /api/v1/admin/demo-data`).
+
+## Database and migrations
+
+- PostgreSQL only (`DATABASE_URL=postgresql+psycopg://...`; Neon needs `?sslmode=require`).
+- Schema changes go through **Alembic**: edit `app/models`, then
+  `.venv\Scripts\alembic.exe revision --autogenerate -m "what changed"`, review the file in `migrations/versions/`,
+  and `.venv\Scripts\alembic.exe upgrade head` (the app also upgrades on startup when `DB_MIGRATE_ON_START=true`,
+  under a Postgres advisory lock so two replicas never migrate at once).
+- `test_platform.py` fails if a model change has no migration.
+
+## Production settings
+
+`APP_ENV=production` refuses to start with laptop defaults: a short or default `JWT_SECRET`, default seed passwords, the
+development database password, localhost in `CORS_ORIGINS`, or `LLM_MOCK_MODE=true`. Set `LOG_FORMAT=json` for one JSON
+log line per event; every request gets an `X-Request-ID` that appears in its log lines.
 
 ## Test
 
@@ -24,7 +40,9 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Tests run with `LLM_MOCK_MODE=true` (no Gemini calls) and an in-memory vector store. `tests/test_langgraph_agents.py` drives
+Tests need PostgreSQL: they use `TEST_DATABASE_URL` (or `DATABASE_URL`), create a private `test_<random>` schema, run
+the Alembic migrations into it, empty it before each test and drop it at the end. They run with `LLM_MOCK_MODE=true`
+(no Gemini calls) and an in-memory vector store. `tests/test_langgraph_agents.py` drives
 the real agents and graphs with a scripted fake chat model.
 
 ## AI

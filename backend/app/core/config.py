@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -17,13 +17,18 @@ def _split_csv(v):
     return v
 
 
+WEAK_SECRETS = {"", "change-me", "changeme", "secret", "owner", "admin", "password", "kraftly"}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=str(BACKEND_DIR / ".env"), extra="ignore", env_file_encoding="utf-8")
 
     APP_NAME: str = "Kraftly"
     APP_VERSION: str = "0.1.0"
-    APP_ENV: str = "development"
+    APP_ENV: Literal["development", "test", "production"] = "development"
     LOG_LEVEL: str = "INFO"
+    LOG_FORMAT: Literal["text", "json"] = "text"   # json in the cloud (one JSON object per line)
+    API_DOCS_ENABLED: bool = True                  # /docs and /openapi.json (always off in production)
     API_HOST: str = "127.0.0.1"
     API_PORT: int = 8000
     CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
@@ -33,7 +38,7 @@ class Settings(BaseSettings):
     CURRENCY: str = "INR"
     TIMEZONE: str = "Asia/Kolkata"
 
-    JWT_SECRET: str = "change-me"
+    JWT_SECRET: SecretStr = SecretStr("change-me")
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 720
     SEED_OWNER_USERNAME: str = "owner"
@@ -44,7 +49,12 @@ class Settings(BaseSettings):
     PHOTO_DIR: str = "./data/photos"
     MAX_PHOTO_MB: int = 3
 
-    DATABASE_URL: str = "sqlite:///./data/jeweler.db"
+    # PostgreSQL only, e.g. postgresql+psycopg://kraftly:secret@localhost:5432/kraftly
+    # (Neon: add ?sslmode=require). The schema is managed by Alembic migrations.
+    DATABASE_URL: str = "postgresql+psycopg://kraftly:kraftly@localhost:5432/kraftly"
+    DATABASE_SCHEMA: str = ""             # optional search_path (tests use a private schema)
+    DB_POOL_SIZE: int = 5
+    DB_MIGRATE_ON_START: bool = True      # apply pending migrations at startup (advisory-locked)
 
     LLM_MODEL: str = "gemini/gemini-3.6-flash"
     LLM_FALLBACK_MODEL: str = "gemini/gemini-3.1-flash-lite"
@@ -52,8 +62,8 @@ class Settings(BaseSettings):
     LLM_CHAT_TIMEOUT_SECONDS: int = 25
     LLM_CHAT_MAX_RPM: int = 14
     CHAT_INSTANT_ANSWERS: bool = True   # answer common questions instantly from data, AI for the rest
-    GEMINI_API_KEY: str = ""
-    GOOGLE_API_KEY: str = ""
+    GEMINI_API_KEY: SecretStr = SecretStr("")
+    GOOGLE_API_KEY: SecretStr = SecretStr("")
     LLM_MAX_RPM: int = 4
     AGENT_MAX_ITER: int = 5
     LLM_TIMEOUT_SECONDS: int = 120
@@ -73,7 +83,7 @@ class Settings(BaseSettings):
     MCP_CLIENT_MODE: Literal["inprocess", "http"] = "inprocess"  # how agents reach the shop MCP server
     MCP_URL: str = ""                     # for MCP_CLIENT_MODE=http, e.g. http://localhost:8000/mcp
     MCP_HTTP_ENABLED: bool = True         # expose the MCP server at /mcp for external clients
-    MCP_API_KEY: str = ""                 # optional static key for external MCP clients (else a Kraftly JWT)
+    MCP_API_KEY: SecretStr = SecretStr("")                 # optional static key for external MCP clients (else a Kraftly JWT)
     # Host headers the /mcp endpoint accepts (DNS-rebinding protection); add your public host when deployed
     MCP_ALLOWED_HOSTS: Annotated[list[str], NoDecode] = ["127.0.0.1:*", "localhost:*"]
 
@@ -106,23 +116,41 @@ class Settings(BaseSettings):
 
     # --- derived paths ---------------------------------------------------
     @property
-    def database_url(self) -> str:
-        url = self.DATABASE_URL
-        prefix = "sqlite:///"
-        if url.startswith(prefix) and not url.startswith(prefix + "/"):
-            rel = url[len(prefix):]
-            if not Path(rel).is_absolute():
-                return prefix + str((BACKEND_DIR / rel).resolve()).replace("\\", "/")
-        return url
-
-    @property
     def photo_dir(self) -> Path:
         p = Path(self.PHOTO_DIR)
         return p if p.is_absolute() else (BACKEND_DIR / p).resolve()
 
     @property
     def api_key(self) -> str:
-        return self.GEMINI_API_KEY or self.GOOGLE_API_KEY
+        return self.GEMINI_API_KEY.get_secret_value() or self.GOOGLE_API_KEY.get_secret_value()
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
+
+    def production_problems(self) -> list[str]:
+        """Settings that are fine on a laptop but unsafe on the internet."""
+        if not self.is_production:
+            return []
+        problems = []
+        secret = self.JWT_SECRET.get_secret_value()
+        if secret in WEAK_SECRETS or len(secret) < 32:
+            problems.append("JWT_SECRET must be a random value of at least 32 characters")
+        for name in ("SEED_OWNER_PASSWORD", "SEED_ADMIN_PASSWORD"):
+            value = getattr(self, name)
+            if value in WEAK_SECRETS or len(value) < 12:
+                problems.append(f"{name} must be at least 12 characters and not a default")
+        if "kraftly:kraftly@" in self.DATABASE_URL:
+            problems.append("DATABASE_URL still uses the development password")
+        if any("localhost" in o or "127.0.0.1" in o for o in self.CORS_ORIGINS):
+            problems.append("CORS_ORIGINS must list only your public site (no localhost)")
+        if self.LLM_MOCK_MODE:
+            problems.append("LLM_MOCK_MODE must be false")
+        if self.MCP_HTTP_ENABLED:
+            key = self.MCP_API_KEY.get_secret_value()
+            if key and len(key) < 32:
+                problems.append("MCP_API_KEY must be at least 32 characters (or empty to accept only user logins)")
+        return problems
 
     @property
     def rag_dir(self) -> Path | None:

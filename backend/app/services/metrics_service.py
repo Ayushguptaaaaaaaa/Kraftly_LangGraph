@@ -231,7 +231,7 @@ def monthly_sales(db: Session, months: int = 12, category_id: int | None = None,
     today = _today()
     starts = month_starts(today, months)
     start = starts[0]
-    month_expr = func.strftime("%Y-%m", StockMovement.occurred_on)
+    month_expr = func.to_char(StockMovement.occurred_on, "YYYY-MM")
     q = (
         db.query(
             month_expr,

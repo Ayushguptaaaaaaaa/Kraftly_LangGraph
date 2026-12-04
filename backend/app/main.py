@@ -9,40 +9,32 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import export_ai_env, get_settings
-from app.core.database import SessionLocal, create_all, get_engine
+from app.core.database import SessionLocal, get_engine, migrate
 from app.core.errors import install_error_handlers
 from app.core.events import bus
+from app.core.logging import RequestContextMiddleware, setup_logging
 
 settings = get_settings()
 export_ai_env(settings)
-
-logging.basicConfig(
-    level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
-for noisy in ("httpx", "httpx2", "opentelemetry", "google_genai", "chromadb", "mcp", "langchain_google_genai"):
-    logging.getLogger(noisy).setLevel(logging.WARNING)
+setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
+log = logging.getLogger("kraftly")
 
 
-class _DropLibraryChatter(logging.Filter):
-    PREFIXES = ("Gemini: Successfully validated tool", "Using an approximate input token count",
-                "Both GOOGLE_API_KEY and GEMINI_API_KEY")
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        msg = record.getMessage()
-        return not msg.startswith(self.PREFIXES)
-
-
-for _h in logging.getLogger().handlers:
-    _h.addFilter(_DropLibraryChatter())
+def check_settings() -> None:
+    """Refuse to start in production with laptop defaults (weak secrets, mock AI, localhost CORS)."""
+    problems = get_settings().production_problems()
+    if problems:
+        raise RuntimeError("Unsafe production settings:\n  - " + "\n  - ".join(problems))
 
 
 def startup_tasks() -> None:
     from app.services import auth_service, job_service, settings_service
 
+    check_settings()
     get_settings().photo_dir.mkdir(parents=True, exist_ok=True)
     get_engine()
-    create_all()
+    if get_settings().DB_MIGRATE_ON_START:
+        migrate()
     with SessionLocal() as db:
         auth_service.seed_users(db)
         settings_service.seed(db)
@@ -63,6 +55,7 @@ async def lifespan(_: FastAPI):
     bus.bind_loop(asyncio.get_running_loop())
     startup_tasks()
     warm_up_knowledge()
+    log.info("Kraftly %s started (env=%s)", get_settings().APP_VERSION, get_settings().APP_ENV)
     if get_settings().MCP_HTTP_ENABLED:
         from app.mcp_server.http import get_manager, reset_manager
 
@@ -75,18 +68,26 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=lifespan)
+    docs = settings.API_DOCS_ENABLED and not settings.is_production
+    app = FastAPI(
+        title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=lifespan,
+        docs_url="/docs" if docs else None, redoc_url=None, openapi_url="/openapi.json" if docs else None,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
         allow_credentials=False,
     )
+    app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
 
     from app.api.router import api_router
+    from app.api.routes.health import probes
 
+    app.include_router(probes)                     # /healthz and /readyz for the container platform
     app.include_router(api_router, prefix="/api/v1")
     if settings.MCP_HTTP_ENABLED:
         from starlette.routing import Route

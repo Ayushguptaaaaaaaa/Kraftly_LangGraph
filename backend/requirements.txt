@@ -5,6 +5,8 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0,<3
+psycopg[binary]>=3.2,<4   # PostgreSQL driver
+alembic>=1.14,<2         # database migrations (backend/migrations)
 pydantic>=2.7,<3
 pydantic-settings>=2.3
 bcrypt>=4.1

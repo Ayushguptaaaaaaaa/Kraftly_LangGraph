@@ -17,9 +17,15 @@ def test_demo_data_insights_and_chat(api):
     assert demo["designs"] == 136  # 120 gold / silver + 16 imitation (AD, Kundan, oxidised)
     assert api.post("/admin/demo-data", {}).status_code == 409
     ov = api.get("/dashboard/overview").json()
-    assert ov["kpis"]["out_of_stock"] >= 6 and ov["kpis"]["low_stock"] >= 8 and ov["kpis"]["dead_stock"] >= 10
-    rules = {c["rule"] for c in __import__("app.services.anomaly_service", fromlist=["x"]).candidates(
-        __import__("app.core.database", fromlist=["x"]).SessionLocal())}
+    k = ov["kpis"]
+    # Demo data is built relative to today, so low-stock designs drift to sold out day by day: check the sum.
+    assert k["out_of_stock"] >= 6 and k["low_stock"] >= 5 and k["out_of_stock"] + k["low_stock"] >= 14
+    assert k["dead_stock"] >= 10
+    from app.core.database import SessionLocal
+    from app.services import anomaly_service
+
+    with SessionLocal() as db:
+        rules = {c["rule"] for c in anomaly_service.candidates(db)}
     assert {"BIG_SALE", "COST_JUMP", "PRICE_BELOW_COST"} <= rules
 
     run = api.post("/insights/runs", {}).json()

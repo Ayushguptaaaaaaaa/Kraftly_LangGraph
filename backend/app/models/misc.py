@@ -5,7 +5,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -32,7 +33,7 @@ class Setting(Base):
     __tablename__ = "settings"
 
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
-    value: Mapped[Any] = mapped_column(JSON)
+    value: Mapped[Any] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
@@ -101,7 +102,7 @@ class Job(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     type: Mapped[JobType] = mapped_column(enum_col(JobType))
     status: Mapped[JobStatus] = mapped_column(enum_col(JobStatus), default=JobStatus.QUEUED)
-    steps: Mapped[list] = mapped_column(JSON, default=list)
+    steps: Mapped[list] = mapped_column(JSONB, default=list)
     result_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
     result_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -122,14 +123,14 @@ class InsightRun(Base):
     period_label: Mapped[str] = mapped_column(String(80))
     data_version: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[RunStatus] = mapped_column(enum_col(RunStatus), default=RunStatus.RUNNING)
-    models_used: Mapped[list] = mapped_column(JSON, default=list)
-    analysis_pack: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    stock_position: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    demand: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    anomalies: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    reorder: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    budget: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    models_used: Mapped[list] = mapped_column(JSONB, default=list)
+    analysis_pack: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    stock_position: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    demand: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    anomalies: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    reorder: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    budget: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     purchase_plan_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -155,7 +156,7 @@ class ChatMessage(Base):
     session_id: Mapped[int] = mapped_column(ForeignKey("chat_sessions.id", ondelete="CASCADE"), index=True)
     role: Mapped[ChatRole] = mapped_column(enum_col(ChatRole))
     content: Mapped[str] = mapped_column(Text, default="")
-    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
     status: Mapped[MessageStatus] = mapped_column(enum_col(MessageStatus), default=MessageStatus.COMPLETE)
     job_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -171,6 +172,6 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(20))
     entity_type: Mapped[str] = mapped_column(String(40))
     entity_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    before: Mapped[Any] = mapped_column(JSON, nullable=True)
-    after: Mapped[Any] = mapped_column(JSON, nullable=True)
+    before: Mapped[Any] = mapped_column(JSONB, nullable=True)
+    after: Mapped[Any] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

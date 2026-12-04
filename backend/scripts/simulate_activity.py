@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import update  # noqa: E402
 
 from app.core.clock import today as _today  # noqa: E402
-from app.core.database import SessionLocal, create_all  # noqa: E402
+from app.core.database import SessionLocal, migrate  # noqa: E402
 from app.models import Design, StockMovement, User  # noqa: E402
 from app.models.enums import MovementSource, MovementType, Role  # noqa: E402
 from app.services import billing_service, contacts_service, data_version_service, stock_service  # noqa: E402
@@ -79,7 +79,7 @@ def main() -> None:
     rng = random.Random(args.seed)
     end = _today()
     start = date.fromisoformat(args.start) if args.start else end - timedelta(days=111)
-    create_all()
+    migrate()
     db = SessionLocal()
     user = db.query(User).filter(User.role == Role.OWNER).first()
 

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -30,7 +31,7 @@ class Design(TimestampMixin, Base):
     min_stock: Mapped[int] = mapped_column(Integer, default=3)
     inflation_pct_override: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     photo_filename: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    custom_fields: Mapped[dict] = mapped_column(JSON, default=dict)
+    custom_fields: Mapped[dict] = mapped_column(JSONB, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     category: Mapped[Category] = relationship()

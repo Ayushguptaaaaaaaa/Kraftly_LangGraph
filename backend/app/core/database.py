@@ -1,109 +1,123 @@
+"""Database engine, sessions and migrations (PostgreSQL + Alembic).
+
+Kraftly runs on PostgreSQL only. The schema is managed by Alembic (`backend/migrations`), and the
+app applies pending migrations at startup under a Postgres advisory lock, so two replicas starting
+at the same time cannot migrate twice.
+"""
 from __future__ import annotations
 
+import json
+import math
 from collections.abc import Iterator
-from pathlib import Path
+from typing import Any
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import MetaData, create_engine, text
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.core.config import get_settings
+from app.core.config import BACKEND_DIR, get_settings
+
+# Stable constraint names, so Alembic can find and change constraints in later migrations.
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+MIGRATION_LOCK_KEY = 72_6164_7466   # any constant: one migration run at a time across replicas
 
 
 class Base(DeclarativeBase):
-    pass
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-_engine = None
+_engine: Engine | None = None
 SessionLocal = sessionmaker(autoflush=False, expire_on_commit=False)
 
 
-def init_engine(url: str | None = None):
-    """(Re)create the engine. Tests call this with a temp database URL."""
+def _clean(value: Any) -> Any:
+    """JSON has no NaN/Infinity and Postgres rejects them: store them as null."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _clean(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_clean(v) for v in value]
+    return value
+
+
+def json_dumps(value: Any) -> str:
+    try:
+        return json.dumps(value, allow_nan=False)
+    except ValueError:
+        return json.dumps(_clean(value), allow_nan=False)
+
+
+def init_engine(url: str | None = None, schema: str | None = None) -> Engine:
+    """(Re)create the engine. `schema` pins the search_path (tests use a private schema)."""
     global _engine
-    url = url or get_settings().database_url
-    if url.startswith("sqlite:///"):
-        Path(url.replace("sqlite:///", "")).parent.mkdir(parents=True, exist_ok=True)
-    _engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30}, future=True)
-
-    @event.listens_for(_engine, "connect")
-    def _pragmas(dbapi_conn, _):  # pragma: no cover - trivial
-        cur = dbapi_conn.cursor()
-        cur.execute("PRAGMA journal_mode=WAL")
-        cur.execute("PRAGMA foreign_keys=ON")
-        cur.execute("PRAGMA busy_timeout=5000")
-        cur.close()
-
+    settings = get_settings()
+    url = url or settings.DATABASE_URL
+    schema = settings.DATABASE_SCHEMA if schema is None else schema
+    if make_url(url).get_backend_name() != "postgresql":
+        raise RuntimeError("Kraftly needs PostgreSQL: set DATABASE_URL=postgresql+psycopg://user:pass@host:port/db")
+    connect_args: dict[str, Any] = {"connect_timeout": 10}
+    if schema:
+        connect_args["options"] = f"-csearch_path={schema}"
+    if _engine is not None:
+        _engine.dispose()
+    _engine = create_engine(
+        url,
+        connect_args=connect_args,
+        pool_pre_ping=True,          # serverless Postgres (Neon) closes idle connections
+        pool_recycle=300,
+        pool_size=settings.DB_POOL_SIZE,
+        max_overflow=settings.DB_POOL_SIZE,
+        json_serializer=json_dumps,
+    )
+    if schema:
+        with _engine.begin() as conn:
+            conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
     SessionLocal.configure(bind=_engine)
     return _engine
 
 
-def get_engine():
+def get_engine() -> Engine:
     return _engine or init_engine()
 
 
-def create_all():
-    import app.models  # noqa: F401  (register models)
+def alembic_config():
+    from alembic.config import Config
 
-    engine = get_engine()
-    Base.metadata.create_all(engine)
-    _add_missing_columns(engine)
-    _run_data_steps(engine)
-
-
-SCHEMA_VERSION = 2
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    return cfg
 
 
-def _run_data_steps(engine) -> None:
-    """One-time data steps, tracked with SQLite's user_version."""
-    from sqlalchemy import text
+def migrate(revision: str = "head") -> None:
+    """Apply pending Alembic migrations (idempotent; safe with several replicas)."""
+    from alembic import command
 
-    if engine.dialect.name != "sqlite":
-        return
-    with engine.connect() as conn:
-        version = conn.execute(text("PRAGMA user_version")).scalar() or 0
-    if version < 2:
-        _tidy_old_plans(engine)
-    if version < SCHEMA_VERSION:
-        with engine.begin() as conn:
-            conn.execute(text(f"PRAGMA user_version = {SCHEMA_VERSION}"))
+    cfg = alembic_config()
+    with get_engine().begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": MIGRATION_LOCK_KEY})
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, revision)
 
 
-def _tidy_old_plans(engine) -> None:
-    """One-time step when moving to 'one open plan': remove old drafts nobody touched
-    (duplicates and per-category plans). Drafts with a changed quantity or decision, plans sent
-    to the owner, and approved plans are kept."""
-    from sqlalchemy import text
+def current_revision() -> str | None:
+    from alembic.runtime.migration import MigrationContext
 
-    untouched = """SELECT p.id FROM purchase_plans p
-        WHERE p.status = 'DRAFT' AND (p.source = 'AI' OR p.notes IS NULL OR p.notes = '')
-          AND NOT EXISTS (SELECT 1 FROM purchase_plan_items i WHERE i.plan_id = p.id
-                          AND (i.final_qty != i.suggested_qty OR i.decision != 'PENDING'))"""
-    with engine.begin() as conn:
-        ids = [r[0] for r in conn.execute(text(untouched))]
-        for pid in ids:
-            conn.execute(text("DELETE FROM purchase_plan_items WHERE plan_id = :p"), {"p": pid})
-            conn.execute(text("DELETE FROM purchase_plans WHERE id = :p"), {"p": pid})
+    with get_engine().connect() as conn:
+        return MigrationContext.configure(conn).get_current_revision()
 
 
-def _add_missing_columns(engine) -> None:
-    """POC-friendly migration: add new columns to existing tables so old databases keep working."""
-    from sqlalchemy import inspect, text
+def head_revision() -> str | None:
+    from alembic.script import ScriptDirectory
 
-    insp = inspect(engine)
-    with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
-            if not insp.has_table(table.name):
-                continue
-            existing = {c["name"] for c in insp.get_columns(table.name)}
-            for col in table.columns:
-                if col.name in existing:
-                    continue
-                ddl_type = col.type.compile(dialect=engine.dialect)
-                default = ""
-                if col.server_default is not None:
-                    default = f" DEFAULT '{col.server_default.arg}'"
-                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl_type}{default}'))
-
+    return ScriptDirectory.from_config(alembic_config()).get_current_head()
 
 
 def get_db() -> Iterator[Session]:

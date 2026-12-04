@@ -33,7 +33,7 @@ UI are the same; the agent layer is new.
                 │ REST /api/v1                                 │ SSE (live data, job steps, tool events)
 ┌───────────────▼──────────────────────────────────────────────┴───────────────────────┐
 │ FastAPI                                                                               │
-│  routes → services (exact numbers) → SQLAlchemy → SQLite                              │
+│  routes → services (exact numbers) → SQLAlchemy → PostgreSQL                          │
 │  jobs: insights run / chat answer (background threads)                                │
 │                                                                                       │
 │  ┌─────────────── app/ai ───────────────┐      ┌──────── app/mcp_server ─────────┐    │
@@ -211,7 +211,7 @@ passages in its prompt: insights specialists, knowledge and purchasing specialis
 
 ## 8. Data, API and frontend
 
-Unchanged from the original: SQLite via SQLAlchemy 2 (designs, stock movements, bills, customers, dealers, purchase
+PostgreSQL via SQLAlchemy 2 and psycopg 3, schema managed by Alembic migrations (designs, stock movements, bills, customers, dealers, purchase
 plans, insight runs, chat), FastAPI routes under `/api/v1`, Server-Sent Events for live updates, and the React +
 Mantine frontend. The settings page now also shows the agent orchestration, RAG index and MCP endpoint status.
 
@@ -219,7 +219,9 @@ Mantine frontend. The settings page now also shows the agent orchestration, RAG 
 
 ## 9. Testing
 
-* 41 backend tests (SQLite per test, AI in mock mode, in-memory vector store).
+* 52 backend tests on PostgreSQL (a throwaway schema per run, emptied before each test; AI in mock mode,
+  in-memory vector store). `test_platform.py` checks that migrations match the models, the health probes, request ids
+  and the production settings guard.
 * `test_langgraph_agents.py` runs the real agents with a **scripted fake chat model** that answers through
   structured-output tool calls: the insights hub with parallel workers, tool calls through MCP (`get_label_details`,
   `calculate_purchase_cost`), the purchasing sub-graph, the chat supervisor calling one or two specialists as tools, RAG
@@ -235,7 +237,7 @@ Mantine frontend. The settings page now also shows the agent orchestration, RAG 
 |---|---|
 | Hosting | Azure Container Apps (API + static frontend), or App Service for the API and Static Web Apps for the UI |
 | MCP | same container at `/mcp` (add the app's host to `MCP_ALLOWED_HOSTS`), or a second Container App with `MCP_CLIENT_MODE=http` |
-| Database | Azure Database for PostgreSQL (SQLAlchemy URL change) |
+| Database | PostgreSQL on Neon (free tier); Alembic migrations run at startup |
 | Vector store | Azure AI Search (LangChain retriever swap) or Chroma on an Azure Files volume |
 | Secrets | Key Vault / Container Apps secrets for `GEMINI_API_KEY`, `JWT_SECRET`, `MCP_API_KEY` |
 | Observability | Application Insights; LangSmith tracing optional |

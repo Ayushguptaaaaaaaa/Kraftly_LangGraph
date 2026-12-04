@@ -33,7 +33,7 @@ def _comparable_prev(db: Session, p: period_service.Period) -> tuple[date, date,
 
 
 def stock_value_series(db: Session, snap: metrics_service.Snapshot, starts: list[date]) -> list[float]:
-    month_expr = func.strftime("%Y-%m", StockMovement.occurred_on)
+    month_expr = func.to_char(StockMovement.occurred_on, "YYYY-MM")
     rows = (db.query(StockMovement.design_id, month_expr, func.sum(StockMovement.signed_qty))
             .filter(StockMovement.is_void.is_(False)).group_by(StockMovement.design_id, month_expr).all())
     per_design: dict[int, dict[str, int]] = defaultdict(dict)

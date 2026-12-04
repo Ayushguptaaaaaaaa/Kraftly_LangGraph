@@ -7,11 +7,11 @@ For desktop MCP clients that start the server themselves, e.g. Claude Desktop:
 from __future__ import annotations
 
 from app.core.config import export_ai_env, get_settings
-from app.core.database import create_all, get_engine
+from app.core.database import get_engine, migrate
 from app.mcp_server.server import build_server
 
 if __name__ == "__main__":
     export_ai_env(get_settings())
     get_engine()
-    create_all()
+    migrate()
     build_server().run(transport="stdio")
