@@ -57,18 +57,23 @@ export function isOwner(): boolean {
   return useAuth.getState().user?.role === "OWNER";
 }
 
-// ---- period shared by dashboard / stock / reports / insights ------------------------
+// ---- the one period every page uses (picked in the header); kept for this browser tab ----
 interface PeriodState {
   period_type: PeriodType;
   anchor: string | null; // null = current
   setPeriod: (t: PeriodType, anchor: string | null) => void;
 }
 
-export const usePeriod = create<PeriodState>()((set) => ({
-  period_type: "month",
-  anchor: null,
-  setPeriod: (period_type, anchor) => set({ period_type, anchor }),
-}));
+export const usePeriod = create<PeriodState>()(
+  persist(
+    (set) => ({
+      period_type: "month",
+      anchor: null,
+      setPeriod: (period_type, anchor) => set({ period_type, anchor }),
+    }),
+    { name: "jaa.period", storage: createJSONStorage(() => sessionStorage) },
+  ),
+);
 
 // ---- UI prefs ------------------------------------------------------------------------
 interface UiState {

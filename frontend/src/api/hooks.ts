@@ -31,7 +31,7 @@ import type {
 
 // ---- invalidation ----------------------------------------------------------------------
 const DATA_KEYS = [
-  "dashboard", "categories", "category", "designs", "design", "designHistory", "designSearch", "movements",
+  "dashboard", "categories", "category", "designs", "design", "designHistory", "designStatement", "designSearch", "movements",
   "stockToday", "periodStock", "alerts", "reports", "reorder", "insightsLatest", "chatSuggestions", "plans", "plan",
   "customers", "dealers", "bills", "bill", "explore", "facets",
 ];
@@ -67,6 +67,57 @@ export function usePeriodOptions() {
     queryKey: ["periodOptions"],
     queryFn: () => api<{ days: PeriodOption[]; months: PeriodOption[]; quarters: PeriodOption[] }>("/periods/options"),
     staleTime: 10 * 60_000,
+  });
+}
+
+/** Start and end (up to today) of the period picked in the header, for lists filtered by date. */
+export function usePeriodRange() {
+  const p = usePeriodParams();
+  const { data } = useQuery({
+    queryKey: ["periodResolve", p],
+    queryFn: () => api<{ start: string; end: string; effective_end: string; label: string; short_label: string; is_current: boolean }>("/periods/resolve", { query: p }),
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  return data;
+}
+
+// ---- statements ------------------------------------------------------------------------------
+export interface ItemStatementRow {
+  id: number; date: string; type: MovementType; type_label: string; reference: string; bill_id: number | null;
+  dealer_id: number | null; qty_in: number; qty_out: number; rate: number | null; value: number | null; balance: number;
+}
+export interface ItemStatement {
+  design: { id: number; label: string; name: string | null; category_name: string | null };
+  period: { label: string; start: string; effective_end: string; is_current: boolean };
+  opening: number; closing: number; rows: ItemStatementRow[];
+  totals: { qty_in: number; qty_out: number; sales_value: number; by_type: Record<string, number> };
+}
+export function useItemStatement(designId: number | undefined) {
+  const p = usePeriodParams();
+  return useQuery({
+    queryKey: ["designStatement", designId, p],
+    queryFn: () => api<ItemStatement>(`/designs/${designId}/statement`, { query: p }),
+    enabled: !!designId,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export interface PartyStatement {
+  party: { kind: "customer" | "dealer"; id: number; name: string; phone: string | null; gstin?: string | null; place: string | null };
+  period: { label: string; start: string; effective_end: string; is_current: boolean };
+  rows: ({ id: number; date: string; number?: string; pieces?: number; taxable?: number; gst?: number; total?: number; payment_mode?: string | null;
+    type?: MovementType; type_label?: string; design_id?: number; label?: string; design_name?: string | null; quantity?: number; rate?: number | null; value?: number | null })[];
+  totals: { bills?: number; deliveries?: number; pieces: number; taxable?: number; gst?: number; total?: number; amount?: number };
+  lifetime: { bills?: number; deliveries?: number; revenue?: number; amount?: number; last_on: string | null };
+}
+export function usePartyStatement(kind: "customers" | "dealers", id: number | null) {
+  const p = usePeriodParams();
+  return useQuery({
+    queryKey: [kind, "statement", id, p],
+    queryFn: () => api<PartyStatement>(`/${kind}/${id}/statement`, { query: p }),
+    enabled: !!id,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -197,11 +248,12 @@ export const useVoidMovement = () =>
   useDataMutation(({ id, reason }: { id: number; reason?: string }) =>
     api<MovementResult>(`/stock/movements/${id}/void`, { method: "POST", body: { reason } }));
 
-export function useMovements(f: Record<string, string | number | boolean | undefined>) {
+export function useMovements(f: Record<string, string | number | boolean | undefined>, enabled = true) {
   return useQuery({
     queryKey: ["movements", f],
     queryFn: () => api<Page<Movement>>("/stock/movements", { query: f }),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

@@ -42,6 +42,8 @@ import {
   IconTrendingUp,
   IconZzz,
   type Icon,
+  IconBuildingStore,
+  IconTruckDelivery,
 } from "@tabler/icons-react";
 import { motion } from "motion/react";
 import { useState, type ReactNode } from "react";
@@ -50,7 +52,6 @@ import { errorMessage } from "../../api/client";
 import { useCategories, useDashboard, useLoadDemo, useRunningInsights, useSettings, useStartInsights } from "../../api/hooks";
 import { useJobEvents } from "../../api/sse";
 import type { Dashboard, InstantInsight } from "../../api/types";
-import { PeriodPicker } from "../../components/PeriodPicker";
 import { StockStepper } from "../../components/stock";
 import { DemandBadge, ErrorState, KpiCard, LabelCode, LiveIndicator, Money, PhotoThumb, SectionCard, StatusBadge } from "../../components/ui";
 import { celebrate } from "../../lib/confetti";
@@ -78,9 +79,11 @@ function SetupChecklist({ d, compact = false }: { d: Dashboard; compact?: boolea
   const [wizardFor, setWizardFor] = useState<number | null>(null);
   const firstCat = cats?.[0];
   const steps: { done: boolean; title: string; help: string; cta: string; icon: Icon; action: () => void }[] = [
+    { done: d.setup.has_shop_details, title: "Add your shop's address and phone", help: "They are printed on every bill.", cta: "Open settings", icon: IconBuildingStore, action: () => navigate("/app/settings") },
     { done: d.setup.has_category, title: "Add your first category", help: "Like Earrings, Necklaces or Bangles.", cta: "Add category", icon: IconCategoryPlus, action: () => setCatOpen(true) },
     { done: d.setup.has_designs, title: "Add designs with their labels", help: "Enter how many designs you have and type their labels (e.g. ER-1012).", cta: "Add designs", icon: IconDiamond, action: () => (firstCat ? setWizardFor(firstCat.id) : setCatOpen(true)) },
     { done: d.setup.has_opening_stock, title: "Enter opening stock", help: "Done automatically when designs are created with stock.", cta: "Go to inventory", icon: IconPackage, action: () => navigate("/app/inventory") },
+    { done: d.setup.has_dealer, title: "Add a dealer you buy from", help: "Then every delivery shows who it came from, and each dealer gets a statement.", cta: "Add dealer", icon: IconTruckDelivery, action: () => navigate("/app/parties?tab=dealers") },
     { done: d.setup.has_sale, title: "Make your first bill", help: "Pick the customer and designs. A PDF bill is ready instantly.", cta: "New bill", icon: IconShoppingBag, action: () => navigate("/app/sales/new") },
     { done: d.setup.has_insights, title: "Generate your first AI insights", help: "Your AI accountant will analyse everything.", cta: "Generate insights", icon: IconSparkles, action: () => navigate("/app/insights") },
   ];
@@ -115,7 +118,7 @@ function SetupChecklist({ d, compact = false }: { d: Dashboard; compact?: boolea
                     </Box>
                   </Group>
                   {!s.done && (
-                    <Button size="xs" variant={isNext ? "filled" : "default"} onClick={s.action} rightSection={<IconArrowRight size={14} />}>
+                    <Button size="xs" variant={isNext && !compact ? "filled" : isNext ? "light" : "default"} onClick={s.action} rightSection={<IconArrowRight size={14} />}>
                       {s.cta}
                     </Button>
                   )}
@@ -374,10 +377,7 @@ function Overview({ d }: { d: Dashboard }) {
             {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" })} · Viewing {d.period.label}
           </Text>
         </Box>
-        <Group gap="md">
-          <PeriodPicker compact />
-          <LiveIndicator />
-        </Group>
+        <LiveIndicator />
       </Group>
 
       {d.setup.completed_steps < d.setup.total_steps && (
@@ -583,7 +583,7 @@ function Overview({ d }: { d: Dashboard }) {
             <Text fw={600}>
               {d.pending_approvals} purchase plan{d.pending_approvals > 1 ? "s are" : " is"} waiting for your approval
             </Text>
-            <Button size="sm" onClick={() => navigate("/app/purchase-plans")}>
+            <Button size="sm" variant="light" onClick={() => navigate("/app/purchase-plans")}>
               Review
             </Button>
           </Group>

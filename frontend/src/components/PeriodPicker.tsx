@@ -8,9 +8,11 @@ import { usePeriod } from "../stores";
 
 /** Day | Month | Quarter + a date / period select. Bound to the shared period store unless value/onChange are given. */
 export function PeriodPicker({
-  compact = false, value, onChange,
+  compact = false, stretch = false, value, onChange,
 }: {
   compact?: boolean;
+  /** fill the width (phones): the date / period box takes the space left */
+  stretch?: boolean;
   value?: { period_type: PeriodType; anchor: string | null };
   onChange?: (v: { period_type: PeriodType; anchor: string | null }) => void;
 }) {
@@ -37,11 +39,12 @@ export function PeriodPicker({
   if (cur.period_type === "day") {
     const selected = cur.anchor ?? today;
     return (
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs" wrap="nowrap" w={stretch ? "100%" : undefined}>
         {toggle}
         <DateInput
           size={size}
-          w={compact ? 170 : 210}
+          w={stretch ? undefined : compact ? 170 : 210}
+          style={stretch ? { flex: 1, minWidth: 0 } : undefined}
           aria-label="Choose day"
           leftSection={<IconCalendar size={14} />}
           value={selected}
@@ -60,11 +63,12 @@ export function PeriodPicker({
   const opts = (cur.period_type === "quarter" ? data?.quarters : data?.months) ?? [];
   const selected = cur.anchor ?? opts[0]?.anchor ?? null;
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="xs" wrap="nowrap" w={stretch ? "100%" : undefined}>
       {toggle}
       <Select
         size={size}
-        w={compact ? 170 : 230}
+        w={stretch ? undefined : compact ? 170 : 230}
+        style={stretch ? { flex: 1, minWidth: 0 } : undefined}
         allowDeselect={false}
         aria-label="Choose period"
         value={selected}

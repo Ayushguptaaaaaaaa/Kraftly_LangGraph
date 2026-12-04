@@ -2,18 +2,20 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import StreamingResponse
 from pydantic import Field
 from sqlalchemy.orm import Session
 
+from app.api.routes.periods import period_dep
 from app.core.database import get_db
 from app.core.deps import CurrentUser
 from app.models import User
 from app.models.enums import Metal
 from app.schemas.common import In
-from app.services import billing_service, contacts_service, explorer_service
+from app.services import billing_service, contacts_service, explorer_service, period_service, statement_service
 
 router = APIRouter(tags=["sales"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -105,6 +107,23 @@ def update_dealer(did: int, body: DealerIn, db: Session = Depends(get_db), user:
 def delete_dealer(did: int, db: Session = Depends(get_db), user: User = CurrentUser):
     contacts_service.delete_dealer(db, user, did)
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------- party statements
+@router.get("/{kind}/{pid}/statement")
+def party_statement(kind: Literal["customers", "dealers"], pid: int, p: period_service.Period = Depends(period_dep),
+                    db: Session = Depends(get_db), _: User = CurrentUser):
+    """A customer's bills, or what a dealer delivered, in a period, with totals."""
+    return statement_service.party_statement(db, kind[:-1], pid, p)
+
+
+@router.get("/{kind}/{pid}/statement/export")
+def party_statement_export(kind: Literal["customers", "dealers"], pid: int,
+                           p: period_service.Period = Depends(period_dep), db: Session = Depends(get_db),
+                           _: User = CurrentUser):
+    name, data = statement_service.party_statement_xlsx(db, kind[:-1], pid, p)
+    return StreamingResponse(iter([data]), media_type=XLSX,
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ---------------------------------------------------------------- bills

@@ -1,16 +1,14 @@
 import { Anchor, Badge, Box, Button, Grid, Group, MultiSelect, Paper, SegmentedControl, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Tooltip } from "@mantine/core";
-import { DatePickerInput } from "@mantine/dates";
 import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconArrowBackUp, IconDownload, IconHistory, IconListDetails, IconPlusMinus, IconSearch } from "@tabler/icons-react";
-import dayjs from "dayjs";
 import { DataTable, type DataTableSortStatus } from "mantine-datatable";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { download, errorMessage } from "../../api/client";
 import { useCategories, useMovements, usePeriodParams, usePeriodStock, useStockToday, useVoidMovement } from "../../api/hooks";
 import type { Movement, PeriodRow } from "../../api/types";
-import { PeriodPicker } from "../../components/PeriodPicker";
+import { CustomDates, FilterBar, PeriodNote, useListRange } from "../../components/FilterBar";
 import { Explorer } from "../../components/Explorer";
 import { QuickEntryPanel } from "../../components/stock";
 import { useFacets } from "../../api/sales";
@@ -115,31 +113,40 @@ function HistoryTab() {
   const [debounced] = useDebouncedValue(label, 250);
   const [types, setTypes] = useState<string[]>([]);
   const [cat, setCat] = useState<string | null>(null);
-  const [range, setRange] = useState<[string | null, string | null]>([null, null]);
+  const [custom, setCustom] = useState<[string, string] | null>(null);
+  const range = useListRange(custom);
   const [showVoid, setShowVoid] = useState(true);
   const [customer, setCustomer] = useState<string | null>(null);
   const [dealer, setDealer] = useState<string | null>(null);
   const { data: facets } = useFacets();
   const [page, setPage] = useState(1);
   const [hSort, setHSort] = useState<DataTableSortStatus<Movement>>({ columnAccessor: "occurred_on", direction: "desc" });
-  useEffect(() => setPage(1), [debounced, types, cat, range, showVoid, customer, dealer, hSort]);
+  useEffect(() => setPage(1), [debounced, types, cat, range.from, range.to, showVoid, customer, dealer, hSort]);
   const { data, isLoading, isError, refetch } = useMovements({
     sort_by: String(hSort.columnAccessor), sort_dir: hSort.direction,
     label: debounced || undefined, type: types.join(",") || undefined, category_id: cat ?? undefined,
-    date_from: range[0] ?? undefined, date_to: range[1] ?? undefined, include_void: showVoid, page, page_size: 25,
+    date_from: range.from, date_to: range.to, include_void: showVoid, page, page_size: 25,
     customer_id: customer ?? undefined, dealer_id: dealer ?? undefined,
-  });
+  }, !!range.from);
+  const moreActive = (cat ? 1 : 0) + (customer ? 1 : 0) + (dealer ? 1 : 0) + (showVoid ? 0 : 1);
   return (
     <Stack>
-      <Group gap="sm" wrap="wrap">
-        <TextInput leftSection={<IconSearch size={16} />} placeholder="Label" value={label} onChange={(e) => setLabel(e.currentTarget.value)} w={160} />
-        <MultiSelect data={TYPE_OPTS} value={types} onChange={setTypes} placeholder={types.length ? undefined : "Type"} clearable w={260} />
-        <Select data={(cats ?? []).map((c) => ({ value: String(c.id), label: c.name }))} value={cat} onChange={setCat} placeholder="Category" clearable w={170} />
-        <Select data={facets?.customers ?? []} value={customer} onChange={setCustomer} placeholder="Customer" clearable searchable w={190} />
-        <Select data={facets?.dealers ?? []} value={dealer} onChange={setDealer} placeholder="Dealer" clearable searchable w={180} />
-        <DatePickerInput type="range" value={range} onChange={(v) => setRange([v[0] ? dayjs(v[0]).format("YYYY-MM-DD") : null, v[1] ? dayjs(v[1]).format("YYYY-MM-DD") : null])} placeholder="Date range" clearable w={240} valueFormat="D MMM YYYY" />
-        <Switch label="Show undone" checked={showVoid} onChange={(e) => setShowVoid(e.currentTarget.checked)} />
-      </Group>
+      <FilterBar
+        main={<>
+          <TextInput leftSection={<IconSearch size={16} />} placeholder="Label" value={label} onChange={(e) => setLabel(e.currentTarget.value)} w={160} />
+          <MultiSelect data={TYPE_OPTS} value={types} onChange={setTypes} placeholder={types.length ? undefined : "Type"} clearable w={260} />
+          <CustomDates value={custom} onChange={setCustom} />
+        </>}
+        more={<>
+          <Select data={(cats ?? []).map((c) => ({ value: String(c.id), label: c.name }))} value={cat} onChange={setCat} placeholder="Category" clearable w={170} />
+          <Select data={facets?.customers ?? []} value={customer} onChange={setCustomer} placeholder="Customer" clearable searchable w={190} />
+          <Select data={facets?.dealers ?? []} value={dealer} onChange={setDealer} placeholder="Dealer" clearable searchable w={180} />
+          <Switch label="Show undone" checked={showVoid} onChange={(e) => setShowVoid(e.currentTarget.checked)} />
+        </>}
+        moreActive={moreActive}
+        onClear={() => { setCat(null); setCustomer(null); setDealer(null); setShowVoid(true); }}
+      />
+      <PeriodNote label={range.label} custom={!!custom} />
       {isError && <ErrorState onRetry={() => refetch()} />}
       <Box className="soft-card" style={{ borderRadius: 12, overflow: "hidden" }}>
         <DataTable<Movement>
@@ -234,19 +241,24 @@ function PeriodTab() {
   ];
   return (
     <Stack>
-      <Group justify="space-between" wrap="wrap" gap="sm">
-        <Group gap="sm" wrap="wrap">
-          <PeriodPicker />
-          <Select data={(cats ?? []).map((c) => ({ value: String(c.id), label: c.name }))} value={cat} onChange={setCat} placeholder="All categories" clearable w={170} />
-          <Select data={[{ value: "OUT", label: "Sold out" }, { value: "LOW", label: "Low" }, { value: "IN", label: "In stock" }, { value: "DEAD", label: "Not selling" }]} value={status} onChange={setStatus} placeholder="Any status" clearable w={150} />
+      <FilterBar
+        main={<>
           <TextInput leftSection={<IconSearch size={16} />} placeholder="Label" value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={150} />
+          <Select data={(cats ?? []).map((c) => ({ value: String(c.id), label: c.name }))} value={cat} onChange={setCat} placeholder="All categories" clearable w={170} />
+        </>}
+        more={<>
+          <Select data={[{ value: "OUT", label: "Sold out" }, { value: "LOW", label: "Low" }, { value: "IN", label: "In stock" }, { value: "DEAD", label: "Not selling" }]} value={status} onChange={setStatus} placeholder="Any status" clearable w={150} />
           <Select data={facets?.dealers ?? []} value={dealer} onChange={setDealer} placeholder="Dealer" clearable searchable w={180} />
           <Select data={facets?.customers ?? []} value={customer} onChange={setCustomer} placeholder="Customer" clearable searchable w={190} />
-        </Group>
-        <Button variant="default" leftSection={<IconDownload size={16} />} onClick={() => download("/reports/export", { report: "period_stock", ...p, category_id: cat ?? undefined, status: status ?? undefined })}>
-          Export Excel
-        </Button>
-      </Group>
+        </>}
+        moreActive={(status ? 1 : 0) + (dealer ? 1 : 0) + (customer ? 1 : 0)}
+        onClear={() => { setStatus(null); setDealer(null); setCustomer(null); }}
+        right={
+          <Button variant="default" leftSection={<IconDownload size={16} />} onClick={() => download("/reports/export", { report: "period_stock", ...p, category_id: cat ?? undefined, status: status ?? undefined })}>
+            Export Excel
+          </Button>
+        }
+      />
       {data && (
         <Group justify="space-between" wrap="wrap" gap="xs">
           <Text size="sm" c="dimmed">

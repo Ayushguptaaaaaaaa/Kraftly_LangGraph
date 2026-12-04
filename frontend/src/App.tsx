@@ -21,6 +21,7 @@ const NewBillPage = lazy(() => import("./pages/sales/NewBillPage"));
 const BillDetailPage = lazy(() => import("./pages/sales/BillDetailPage"));
 const PlanDetailPage = lazy(() => import("./pages/plans/PlanDetailPage"));
 const ReportsPage = lazy(() => import("./pages/reports/ReportsPage"));
+const PartiesPage = lazy(() => import("./pages/parties/PartiesPage"));
 const SettingsPage = lazy(() => import("./pages/settings/SettingsPage"));
 const PlatformPage = lazy(() => import("./pages/platform/PlatformPage"));
 const BillingPage = lazy(() => import("./pages/billing/BillingPage"));
@@ -86,6 +87,7 @@ export default function App() {
         <Route path="purchase-plans" element={<PurchasesPage />} />
         <Route path="purchase-plans/:planId" element={<PlanDetailPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="parties" element={<PartiesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="platform" element={<PlatformPage />} />
         <Route path="billing" element={<BillingPage />} />

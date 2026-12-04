@@ -34,6 +34,13 @@ const queryClient = new QueryClient({
   },
 });
 
+// installable app (PWA): only in a production build, so development always loads fresh files
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MantineProvider theme={theme} defaultColorScheme="light">

@@ -1,14 +1,14 @@
-import { Anchor, Badge, Box, Breadcrumbs, Button, Grid, Group, Image, Paper, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, ThemeIcon, Timeline, Title, Tooltip } from "@mantine/core";
-import { useState } from "react";
+import { Anchor, Badge, Box, Breadcrumbs, Button, Grid, Group, Image, Paper, SegmentedControl, SimpleGrid, Skeleton, Stack, Table, Text, ThemeIcon, Timeline, Title, Tooltip } from "@mantine/core";
+import { useEffect, useState, type ReactNode } from "react";
 import { BarChart } from "@mantine/charts";
 import { Dropzone } from "@mantine/dropzone";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { IconArchive, IconArrowBackUp, IconEdit, IconMinus, IconPhoto, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconArchive, IconArrowBackUp, IconDownload, IconEdit, IconMinus, IconPhoto, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Link, useNavigate, useParams } from "react-router";
-import { errorMessage } from "../../api/client";
-import { useArchiveDesign, useDeleteDesign, useDeletePhoto, useDesign, useDesignHistory, useUploadPhoto, useVoidMovement } from "../../api/hooks";
+import { download, errorMessage } from "../../api/client";
+import { useArchiveDesign, useDeleteDesign, useDeletePhoto, useDesign, useDesignHistory, useItemStatement, usePeriodParams, useUploadPhoto, useVoidMovement } from "../../api/hooks";
 import type { Movement } from "../../api/types";
 import { useDesignParties } from "../../api/sales";
 import { StockStepper } from "../../components/stock";
@@ -123,6 +123,66 @@ function PartiesCard({ designId }: { designId: number }) {
         {data ? list(data.customers.map((c) => ({ name: c.name, pieces: c.pieces, value: c.revenue, sub: `${c.bills} bill${c.bills > 1 ? "s" : ""}` })), "Not sold yet") : <Skeleton h={60} />}
       </SectionCard>
     </SimpleGrid>
+  );
+}
+
+function Row({ date, entry, refText, inQ, outQ, bal, strong }: { date: string; entry: ReactNode; refText?: ReactNode; inQ?: number; outQ?: number; bal: number; strong?: boolean }) {
+  return (
+    <Table.Tr style={strong ? { fontWeight: 700 } : undefined}>
+      <Table.Td>{date}</Table.Td>
+      <Table.Td>{entry}</Table.Td>
+      <Table.Td><Box maw={240} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{refText}</Box></Table.Td>
+      <Table.Td ta="right" className="num" c={inQ ? "teal.8" : "dimmed"}>{inQ || "—"}</Table.Td>
+      <Table.Td ta="right" className="num" c={outQ ? "red.7" : "dimmed"}>{outQ || "—"}</Table.Td>
+      <Table.Td ta="right" className="num" fw={700}>{bal}</Table.Td>
+    </Table.Tr>
+  );
+}
+
+/** Stock ledger for the period at the top: opening, every entry with the running balance, closing. */
+function ItemStatementCard({ designId }: { designId: number }) {
+  const { data: s, isLoading } = useItemStatement(designId);
+  const p = usePeriodParams();
+  const ready = !!s;
+  useEffect(() => {
+    if (ready && window.location.hash === "#statement") document.getElementById("statement")?.scrollIntoView({ behavior: "smooth" });
+  }, [ready]);
+  return (
+    <SectionCard
+      id="statement"
+      title="Item statement"
+      actions={
+        <Group gap="xs">
+          <Text size="xs" c="dimmed">{s?.period.label}</Text>
+          <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} disabled={!s}
+            onClick={() => download(`/designs/${designId}/statement/export`, p)}>Excel</Button>
+        </Group>
+      }
+    >
+      {isLoading || !s ? <Skeleton h={140} /> : (
+        <Box style={{ overflowX: "auto" }}>
+          <Table fz="sm" striped miw={480}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Date</Table.Th><Table.Th>Entry</Table.Th><Table.Th>Bill / dealer</Table.Th>
+                <Table.Th ta="right">In</Table.Th><Table.Th ta="right">Out</Table.Th><Table.Th ta="right">Balance</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              <Row date={formatDayWord(s.period.start)} entry="Opening balance" bal={s.opening} strong />
+              {s.rows.map((r) => (
+                <Row key={r.id} date={formatDayWord(r.date)} entry={MOVEMENT_META[r.type]?.label ?? r.type_label} bal={r.balance}
+                  inQ={r.qty_in} outQ={r.qty_out}
+                  refText={r.bill_id ? <Anchor component={Link} to={`/app/sales/bills/${r.bill_id}`} size="sm">{r.reference}</Anchor> : r.reference} />
+              ))}
+              <Row date={formatDayWord(s.period.effective_end)} entry={s.period.is_current ? "Balance today" : "Closing balance"}
+                inQ={s.totals.qty_in} outQ={s.totals.qty_out} bal={s.closing} strong />
+            </Table.Tbody>
+          </Table>
+          {s.rows.length === 0 && <Text size="xs" c="dimmed" mt="xs">No stock moved in this period.</Text>}
+        </Box>
+      )}
+    </SectionCard>
   );
 }
 
@@ -332,6 +392,7 @@ export default function DesignDetailPage() {
                 <Skeleton h={220} />
               )}
             </SectionCard>
+            <ItemStatementCard designId={d.id} />
             <SectionCard title="Stock history" actions={<Text size="xs" c="dimmed">First entry {formatDate(d.first_movement_on)}</Text>}>
               {hist ? <MovementTimeline items={hist.movements} /> : <Skeleton h={120} />}
             </SectionCard>

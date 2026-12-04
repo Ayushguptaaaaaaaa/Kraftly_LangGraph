@@ -21,7 +21,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check | ✅ |
 | M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ✅ |
 | M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ✅ |
-| M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ⏳ |
+| M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ✅ |
 
 ### M1 · PostgreSQL and foundations ✅
 - PostgreSQL only (psycopg 3), connection pool with `pool_pre_ping` for serverless Postgres (Neon).
@@ -135,6 +135,29 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **One replica, on purpose**: background jobs and the live-update bus stay in-process. A cross-replica queue and
   bus would cost more than this size needs; the cron job and checkpointer cover what one replica can't.
 
+### M8 · Simplicity pass ✅
+Ideas taken from how Indian billing apps are used every day (Invock and others); the Kraftly look (yellow and
+white, cards, fonts) is unchanged.
+- **One period for the whole app**: the Day / Month / Quarter picker sits in the header (above the page on smaller
+  screens) and every page that shows numbers follows it: dashboard, insights, reports, bills, sales and purchase
+  explorers, stock history and summary, statements. It stays set while you move between pages. Lists can still use
+  their own dates for a one-off check.
+- **One main button per page**: secondary actions became light or outlined buttons, so the next step stands out.
+- **Reports hub**: `/app/reports` lists every report in one place, including the ones that live on other pages
+  (bill register, stock summary, stock entries, statements, purchase history).
+- **Parties**: customers and dealers on one page. Clicking anyone opens their statement for the period (bills, or
+  deliveries and returns) with totals, an all-time line and an Excel copy.
+- **Item statement**: each design's stock ledger (opening, every entry with the running balance, closing), on the
+  design page and from the reports hub; Excel export. API: `GET /designs/{id}/statement`,
+  `GET /customers|dealers/{id}/statement` (+ `/export`).
+- **Progressive filters**: the filters used daily stay in view; the rest open with "More filters" (with a count of
+  those in use).
+- **Help**: a ? panel with tips for the page you're on, common questions and shortcuts. The first-run checklist now
+  also asks for shop details (printed on bills) and a dealer.
+- **Installable app (PWA)**: manifest, icons and a small service worker. It caches only the app itself, never shop
+  data (`/api`, `/media`), and shows a note when offline.
+- Fixed the React warning about a `<div>` inside a `<p>` in page subtitles.
+
 ## Decisions
 
 | Topic | Decision |
@@ -155,7 +178,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
   separate app role without `BYPASSRLS` (Part 2); the app logs a warning at startup if its role can bypass it.
 - **Legal pages** are drafts: have a lawyer review them, and fill in `SUPPORT_EMAIL`, `GRIEVANCE_OFFICER` and
   `LEGAL_JURISDICTION`.
-- **Login role choice** (Owner / Admin cards) is kept as it is; M8 may simplify it to one sign-in.
+- **Login role choice** (Owner / Admin cards) is kept as it is, to leave the landing page design untouched.
 - **Cold start**: scale-to-zero means the first request after idle takes about 15–30 s.
 - **Plan prices, limits and trial length** are starting values; set the real ones on the Platform page → Plans.
 - **Payments are checked by hand**: approve only after the reference shows on the bank statement. Razorpay later.

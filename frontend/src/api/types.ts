@@ -157,7 +157,7 @@ export interface Kpis {
 export interface TrendPoint { month: string; label: string; units: number; value: number }
 export interface Dashboard {
   period: PeriodInfo; data_version: number;
-  setup: { has_category: boolean; has_designs: boolean; has_opening_stock: boolean; has_sale: boolean; has_insights: boolean; completed_steps: number; total_steps: number };
+  setup: { has_category: boolean; has_designs: boolean; has_opening_stock: boolean; has_sale: boolean; has_insights: boolean; has_shop_details: boolean; has_dealer: boolean; completed_steps: number; total_steps: number };
   kpis: Kpis;
   kpi_sparklines: { sales_value: number[]; sales_units: number[]; stock_value_cost: number[]; net_profit: number[] };
   stock_health: Record<StockStatus, number>;

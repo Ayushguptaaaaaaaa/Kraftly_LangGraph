@@ -19,7 +19,7 @@ import {
   UnstyledButton,
   useMantineColorScheme,
 } from "@mantine/core";
-import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { useDisclosure, useMediaQuery, useNetwork } from "@mantine/hooks";
 import {
   IconArrowsExchange,
   IconBuildingStore,
@@ -39,15 +39,19 @@ import {
   IconShoppingCart,
   IconSparkles,
   IconSun,
+  IconUsers,
 } from "@tabler/icons-react";
 import { motion } from "motion/react";
 import { Suspense, useCallback } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useBilling } from "../api/billing";
 import { api } from "../api/client";
 import { useDashboard, useInsightsLatest, useRunningInsights, useSettings } from "../api/hooks";
 import { notifyInsightsReady, useLiveEvents } from "../api/sse";
+import { HelpButton } from "../components/HelpDrawer";
 import { LabelSearchSpotlight, SearchTrigger } from "../components/LabelSearch";
+import { PeriodPicker } from "../components/PeriodPicker";
+import { usesPeriod } from "../lib/period";
 import { CardSkeleton, LiveIndicator } from "../components/ui";
 import { milestone } from "../lib/confetti";
 import { useAuth, useUi } from "../stores";
@@ -58,6 +62,7 @@ const NAV = [
   { to: "/app/stock", label: "Stock", icon: IconArrowsExchange },
   { to: "/app/sales", label: "Sales & Bills", icon: IconReceipt },
   { to: "/app/purchase-plans", label: "Purchases", icon: IconShoppingCart },
+  { to: "/app/parties", label: "Parties", icon: IconUsers },
   { to: "/app/insights", label: "Insights", icon: IconSparkles },
   { to: "/app/reports", label: "Reports", icon: IconChartBar },
   { to: "/app/settings", label: "Settings", icon: IconSettings },
@@ -84,14 +89,14 @@ export function RoleBadge() {
 function Logo({ collapsed }: { collapsed?: boolean }) {
   const { data } = useSettings();
   return (
-    <Group gap={10} wrap="nowrap" px={collapsed ? 0 : 4} justify={collapsed ? "center" : "flex-start"}>
+    <Group gap={10} wrap="nowrap" px={collapsed ? 0 : 4} justify={collapsed ? "center" : "flex-start"} style={{ minWidth: 0 }}>
       <img src="/gem.svg" alt="" width={30} height={30} />
       {!collapsed && (
         <Box style={{ minWidth: 0 }}>
           <Text className="serif" fw={700} size="lg" lh={1.1} truncate>
             {data?.shop_name ?? "Jeweler"}
           </Text>
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c="dimmed" truncate>
             Kraftly · AI Accountant
           </Text>
         </Box>
@@ -205,6 +210,16 @@ function UserMenu() {
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
+  );
+}
+
+function OfflineNotice() {
+  const { online } = useNetwork();
+  if (online) return null;
+  return (
+    <Alert color="gray" variant="light" radius="lg" mb="md" py={8}>
+      <Text size="sm">You're offline. What you see may be out of date, and changes can't be saved until you're back online.</Text>
+    </Alert>
   );
 }
 
@@ -323,6 +338,9 @@ export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useMediaQuery("(max-width: 48em)");
+  const wide = useMediaQuery("(min-width: 75em)");
+  const [search] = useSearchParams();
+  const showPeriod = usesPeriod(location.pathname, search);
   const [drawer, { open: openDrawer, close: closeDrawer }] = useDisclosure(false);
   const collapsed = useUi((s) => s.navCollapsed);
   const toggleNav = useUi((s) => s.toggleNav);
@@ -343,13 +361,15 @@ export function AppLayout() {
     >
       <AppShell.Header className="no-print" style={{ backdropFilter: "blur(8px)", background: "color-mix(in srgb, var(--jaa-surface) 85%, transparent)" }}>
         <Group h="100%" px={{ base: "sm", sm: "lg" }} justify="space-between" wrap="nowrap">
-          <Group gap="sm" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
             {isMobile && <Burger opened={drawer} onClick={openDrawer} size="sm" aria-label="Open menu" />}
             {isMobile ? <Logo /> : <SearchTrigger />}
           </Group>
-          <Group gap={6} wrap="nowrap">
+          <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
             {isMobile && <SearchTrigger compact />}
+            {showPeriod && wide && <PeriodPicker compact />}
             {!isMobile && <RoleBadge />}
+            <HelpButton />
             <ThemeToggle />
             <UserMenu />
           </Group>
@@ -377,8 +397,14 @@ export function AppLayout() {
 
       <AppShell.Main style={{ paddingBottom: isMobile ? 90 : undefined }}>
         <Box maw={1480} mx="auto">
+          <OfflineNotice />
           <DemoNotice />
           <SubscriptionNotice />
+          {showPeriod && !wide && (
+            <Group justify="flex-end" mb="md" className="no-print">
+              <PeriodPicker compact stretch={!!isMobile} />
+            </Group>
+          )}
           <Suspense fallback={<Stack><CardSkeleton h={60} /><CardSkeleton h={240} /></Stack>}>
             <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
               <Outlet />

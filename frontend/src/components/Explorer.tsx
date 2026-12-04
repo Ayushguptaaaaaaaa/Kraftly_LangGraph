@@ -1,6 +1,5 @@
 import { Anchor, Badge, Box, Button, Chip, Group, Paper, Progress, ScrollArea, Select, SimpleGrid, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { BarChart } from "@mantine/charts";
-import { DatePickerInput } from "@mantine/dates";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconDownload, IconFilterOff, IconSearch } from "@tabler/icons-react";
 import dayjs from "dayjs";
@@ -14,18 +13,11 @@ import {
 } from "../api/sales";
 import { METAL_LABEL, METAL_OPTIONS } from "../lib/constants";
 import { formatDayWord, formatINR, formatNumber } from "../lib/format";
+import { CustomDates, FilterBar, PeriodNote, useListRange } from "./FilterBar";
 import { ErrorState, LabelCode } from "./ui";
 
 type Row = GroupRow | SaleRow | PurchaseRow;
 const fmt = (d: dayjs.Dayjs) => d.format("YYYY-MM-DD");
-const today = dayjs();
-const PRESETS = [
-  { label: "Today", value: [fmt(today), fmt(today)] as [string, string] },
-  { label: "This month", value: [fmt(today.startOf("month")), fmt(today)] as [string, string] },
-  { label: "Last month", value: [fmt(today.subtract(1, "month").startOf("month")), fmt(today.subtract(1, "month").endOf("month"))] as [string, string] },
-  { label: "Last 3 months", value: [fmt(today.subtract(2, "month").startOf("month")), fmt(today)] as [string, string] },
-  { label: "This year", value: [fmt(today.startOf("year")), fmt(today)] as [string, string] },
-];
 
 const SALES_GROUPS = [
   { value: "", label: "Every sale" }, { value: "customer", label: "Customer" }, { value: "city", label: "City" },
@@ -44,8 +36,8 @@ const DRILL: Record<string, string> = {
   metal: "category", month: "design", payment_mode: "customer", dealer: "design", dealer_city: "dealer",
 };
 
-export function Explorer({ kind, initialGroup = "", initialRange = "This month", fixedRange, lockGroup = false }: {
-  kind: ExploreKind; initialGroup?: string; initialRange?: string | null;
+export function Explorer({ kind, initialGroup = "", fixedRange, lockGroup = false }: {
+  kind: ExploreKind; initialGroup?: string;
   /** embedded use: dates come from the page (e.g. Stock → By period) and the date picker is hidden */
   fixedRange?: [string, string];
   /** embedded use: keep one grouping (e.g. dealers) and hide the "Group by" chips */
@@ -53,8 +45,10 @@ export function Explorer({ kind, initialGroup = "", initialRange = "This month",
 }) {
   const sales = kind === "sales";
   const { data: facets } = useFacets();
-  const preset = PRESETS.find((p) => p.label === initialRange);
-  const [range, setRange] = useState<[string | null, string | null]>(preset ? preset.value : [null, null]);
+  // dates: the header's period unless this list has its own
+  const [custom, setCustom] = useState<[string, string] | null>(null);
+  const listRange = useListRange(custom);
+  const range: [string | undefined, string | undefined] = fixedRange ?? [listRange.from, listRange.to];
   const [f, setF] = useState<ExploreFilters>({});
   const [label, setLabel] = useState("");
   const [debounced] = useDebouncedValue(label, 300);
@@ -64,11 +58,11 @@ export function Explorer({ kind, initialGroup = "", initialRange = "This month",
   const pageSize = 50;
 
   const params = useMemo(() => cleanQuery({
-    ...f, label: debounced || undefined, date_from: (fixedRange ?? range)[0] ?? undefined, date_to: (fixedRange ?? range)[1] ?? undefined,
+    ...f, label: debounced || undefined, date_from: range[0], date_to: range[1],
     group_by: group || undefined, sort_by: String(sort.columnAccessor), sort_dir: sort.direction, page, page_size: pageSize,
-  }), [f, debounced, range, fixedRange?.[0], fixedRange?.[1], group, sort, page]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setPage(1), [f, debounced, range, group]);
-  const { data, isFetching, isError, refetch } = useExplore(kind, params);
+  }), [f, debounced, range[0], range[1], group, sort, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPage(1), [f, debounced, range[0], range[1], group]);
+  const { data, isFetching, isError, refetch } = useExplore(kind, params, !!range[0]);
 
   const setFilter = (k: keyof ExploreFilters) => (v: string | null) => setF((x) => ({ ...x, [k]: v ?? undefined }));
   const changeGroup = (g: string) => {
@@ -76,6 +70,9 @@ export function Explorer({ kind, initialGroup = "", initialRange = "This month",
     setSort({ columnAccessor: g && g !== "month" ? "value" : g === "month" ? "label" : "date", direction: g === "month" ? "asc" : "desc" });
   };
   const activeFilters = Object.values(f).filter(Boolean).length + (debounced ? 1 : 0);
+  // the everyday filter stays in view; the rest open with "More filters"
+  const mainKey: keyof ExploreFilters = sales ? "customer_id" : "dealer_id";
+  const moreActive = Object.entries(f).filter(([k, v]) => k !== mainKey && v).length;
 
   const drill = (r: GroupRow) => {
     const next = { ...f };
@@ -90,7 +87,7 @@ export function Explorer({ kind, initialGroup = "", initialRange = "This month",
     else if (group === "design") setLabel(r.label);
     else if (group === "month") {
       const m = dayjs(`${r.key}-01`);
-      setRange([fmt(m.startOf("month")), fmt(m.endOf("month"))]);
+      setCustom([fmt(m.startOf("month")), fmt(m.endOf("month"))]);
     }
     setF(next);
     changeGroup(DRILL[group] ?? "");
@@ -181,40 +178,41 @@ export function Explorer({ kind, initialGroup = "", initialRange = "This month",
   return (
     <Stack gap="sm">
       <Paper className="soft-card" p="sm" radius="md">
-        <Group gap="xs" wrap="wrap">
-          {!fixedRange && <DatePickerInput
-            size="xs" type="range" w={230} placeholder="All time" clearable valueFormat="D MMM YYYY" presets={PRESETS}
-            value={range} onChange={(v) => setRange([v[0] ? fmt(dayjs(v[0])) : null, v[1] ? fmt(dayjs(v[1])) : null])}
-          />}
-          {sales ? (
-            <>
-              {sel("country", "Country", facets?.countries, 140)}
-              {sel("state", "State", facets?.states, 140)}
-              {sel("city", "City", facets?.cities, 130)}
-              {sel("customer_id", "Customer", facets?.customers, 190)}
-              {sel("payment_mode", "Payment", facets?.payment_modes, 120)}
-            </>
-          ) : (
-            <>
-              {sel("dealer_id", "Dealer", facets?.dealers, 190)}
-              {sel("dealer_city", "Dealer city", facets?.dealer_cities, 140)}
-            </>
-          )}
-          {sel("category_id", "Category", facets?.categories, 150)}
-          {sel("metal", "Material", METAL_OPTIONS, 140)}
-          <TextInput size="xs" w={120} leftSection={<IconSearch size={14} />} placeholder="Design" value={label} onChange={(e) => setLabel(e.currentTarget.value)} />
-          {(activeFilters > 0 || f.walk_in || f.no_dealer) && (
-            <Button size="xs" variant="subtle" color="gray" leftSection={<IconFilterOff size={14} />} onClick={() => { setF({}); setLabel(""); }}>
-              Clear
-            </Button>
-          )}
-          <Box style={{ flex: 1 }} />
-          <Tooltip label="Download exactly what you see as Excel">
-            <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} onClick={() => download(`/explore/${kind}/export`, { ...params, page: undefined, page_size: undefined })}>
-              Excel
-            </Button>
-          </Tooltip>
-        </Group>
+        <FilterBar
+          size="xs"
+          main={<>
+            {!fixedRange && <CustomDates size="xs" w={230} value={custom} onChange={setCustom} />}
+            {sales ? sel("customer_id", "Customer", facets?.customers, 190) : sel("dealer_id", "Dealer", facets?.dealers, 190)}
+            <TextInput size="xs" w={120} leftSection={<IconSearch size={14} />} placeholder="Design" value={label} onChange={(e) => setLabel(e.currentTarget.value)} />
+            {(activeFilters > 0 || f.walk_in || f.no_dealer) && moreActive === 0 && (
+              <Button size="xs" variant="subtle" color="gray" leftSection={<IconFilterOff size={14} />} onClick={() => { setF({}); setLabel(""); }}>
+                Clear
+              </Button>
+            )}
+          </>}
+          more={<>
+            {sales ? (
+              <>
+                {sel("country", "Country", facets?.countries, 140)}
+                {sel("state", "State", facets?.states, 140)}
+                {sel("city", "City", facets?.cities, 130)}
+                {sel("payment_mode", "Payment", facets?.payment_modes, 120)}
+              </>
+            ) : sel("dealer_city", "Dealer city", facets?.dealer_cities, 140)}
+            {sel("category_id", "Category", facets?.categories, 150)}
+            {sel("metal", "Material", METAL_OPTIONS, 140)}
+          </>}
+          moreActive={moreActive}
+          onClear={() => { setF({}); setLabel(""); }}
+          right={
+            <Tooltip label="Download exactly what you see as Excel">
+              <Button size="xs" variant="default" leftSection={<IconDownload size={14} />} onClick={() => download(`/explore/${kind}/export`, { ...params, page: undefined, page_size: undefined })}>
+                Excel
+              </Button>
+            </Tooltip>
+          }
+        />
+        {!fixedRange && <Box mt={6}><PeriodNote label={listRange.label} custom={!!custom} /></Box>}
         {!lockGroup && <ScrollArea type="never" mt="xs">
           <Group gap={6} wrap="nowrap">
             <Text size="xs" c="dimmed" fw={600}>Group by</Text>

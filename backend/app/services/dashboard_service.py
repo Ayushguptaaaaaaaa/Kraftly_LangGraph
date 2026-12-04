@@ -9,9 +9,16 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.clock import today as _today
-from app.models import Category, InsightRun, PurchasePlan, StockMovement
+from app.models import Category, Dealer, InsightRun, PurchasePlan, StockMovement
 from app.models.enums import Demand, MovementType, PlanSource, PlanStatus, RunStatus, StockStatus
-from app.services import costing_service, data_version_service, metrics_service, period_service, reorder_service
+from app.services import (
+    costing_service,
+    data_version_service,
+    metrics_service,
+    period_service,
+    reorder_service,
+    settings_service,
+)
 from app.services.serializers import movement_out, photo_url
 
 money = costing_service.money
@@ -170,7 +177,10 @@ def overview(db: Session, p: period_service.Period) -> dict:
     has_sale = db.query(StockMovement.id).filter(StockMovement.type == MovementType.SALE,
                                                  StockMovement.is_void.is_(False)).first() is not None
     has_ins = run is not None
-    steps = [has_cat, has_designs, has_opening, has_sale, has_ins]
+    has_details = bool((settings_service.get(db, "shop_address") or "").strip()
+                       and (settings_service.get(db, "shop_phone") or "").strip())
+    has_dealer = db.query(Dealer.id).first() is not None
+    steps = [has_details, has_cat, has_designs, has_opening, has_dealer, has_sale, has_ins]
 
     ctx = {"snap": snap, "kpis": kpis, "cur_v": cur_v, "prev_v": prev_v, "breakdown": breakdown, "p": p,
            "has_cat": has_cat, "has_designs": has_designs, "has_sale": has_sale, "cats": cats}
@@ -178,7 +188,8 @@ def overview(db: Session, p: period_service.Period) -> dict:
         "period": period_service.to_out(db, p),
         "data_version": dv,
         "setup": {"has_category": has_cat, "has_designs": has_designs, "has_opening_stock": has_opening,
-                  "has_sale": has_sale, "has_insights": has_ins, "completed_steps": sum(steps), "total_steps": 5},
+                  "has_sale": has_sale, "has_insights": has_ins, "has_shop_details": has_details,
+                  "has_dealer": has_dealer, "completed_steps": sum(steps), "total_steps": len(steps)},
         "kpis": kpis,
         "kpi_sparklines": sparks,
         "stock_health": health,

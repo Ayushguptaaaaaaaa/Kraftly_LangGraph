@@ -1,14 +1,15 @@
-import { ActionIcon, Badge, Box, Button, Grid, Group, Paper, SegmentedControl, Select, SimpleGrid, Skeleton, Table, Tabs, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Box, Button, Grid, Group, Paper, SegmentedControl, Select, SimpleGrid, Skeleton, Table, Tabs, Text, Tooltip } from "@mantine/core";
 import { AreaChart, BarChart, DonutChart } from "@mantine/charts";
 import { useDisclosure } from "@mantine/hooks";
 import { IconChartBar, IconDownload, IconPrinter, IconTable, IconZzz } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { download } from "../../api/client";
 import { useCategories, useDashboard, usePeriodOptions, usePeriodParams, useReport } from "../../api/hooks";
 import type { PeriodType, Profitability, ProfitRow, StockStatus } from "../../api/types";
 import { PeriodPicker } from "../../components/PeriodPicker";
 import { EmptyBox, LabelCode, Money, PageHeader, SectionCard } from "../../components/ui";
+import { ReportsHub } from "./ReportsHub";
 import { CATEGORY_COLORS, STATUS_META } from "../../lib/constants";
 import { formatINR, formatNumber, formatPct } from "../../lib/format";
 
@@ -325,17 +326,30 @@ function CompareTab() {
   );
 }
 
+const TAB_TITLE: Record<string, string> = {
+  sales: "Sales", profit: "Profit", stock: "Stock value and turnover", dead: "Dead stock", compare: "Compare periods",
+};
+
 export default function ReportsPage() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "sales";
+  const tab = params.get("tab");
+  if (!tab || !(tab in TAB_TITLE)) {
+    return (
+      <>
+        <PageHeader title="Reports" subtitle="Every report in one place. Each one uses the period at the top and exports to Excel." />
+        <ReportsHub />
+      </>
+    );
+  }
   return (
     <>
       <PageHeader
-        title="Reports"
+        eyebrow={<Anchor component={Link} to="/app/reports" size="sm" className="no-print">← All reports</Anchor>}
+        title={TAB_TITLE[tab]}
         subtitle="Sales, profit and stock for any period. Export to Excel."
-        actions={<>{tab !== "compare" && tab !== "dead" && <PeriodPicker compact />}<Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>Print</Button></>}
+        actions={<><Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>Print</Button></>}
       />
-      <Tabs value={tab} onChange={(v) => setParams({ tab: v ?? "sales" })} keepMounted={false}>
+      <Tabs value={tab} onChange={(v) => setParams(v ? { tab: v } : {})} keepMounted={false}>
         <Tabs.List mb="lg">
           <Tabs.Tab value="sales">Sales</Tabs.Tab>
           <Tabs.Tab value="profit">Profit</Tabs.Tab>

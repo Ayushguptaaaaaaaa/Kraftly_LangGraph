@@ -125,9 +125,9 @@ export function useDeleteDealer() {
 }
 
 // ---- bills --------------------------------------------------------------------------------
-export function useBills(params: Record<string, string | number | boolean | undefined>) {
+export function useBills(params: Record<string, string | number | boolean | undefined>, enabled = true) {
   return useQuery({ queryKey: ["bills", params], queryFn: () => api<BillPage>("/bills", { query: cleanQuery(params) }),
-    placeholderData: keepPreviousData });
+    placeholderData: keepPreviousData, enabled });
 }
 export function useBill(id: number | undefined) {
   return useQuery({ queryKey: ["bill", id], queryFn: () => api<Bill>(`/bills/${id}`), enabled: !!id });
@@ -154,11 +154,12 @@ export function useDesignParties(id: number | undefined) {
 }
 
 // ---- explorer -----------------------------------------------------------------------------
-export function useExplore(kind: ExploreKind, params: Record<string, string | number | boolean | undefined>) {
+export function useExplore(kind: ExploreKind, params: Record<string, string | number | boolean | undefined>, enabled = true) {
   return useQuery({
     queryKey: ["explore", kind, params],
     queryFn: () => api<ExploreResult>(`/explore/${kind}`, { query: cleanQuery(params) }),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 export function useFacets() {

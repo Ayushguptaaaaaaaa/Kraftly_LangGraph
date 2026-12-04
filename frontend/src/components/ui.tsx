@@ -72,7 +72,8 @@ export function PageHeader({ title, subtitle, actions, eyebrow }: { title: React
           {title}
         </Title>
         {subtitle && (
-          <Text c="dimmed" mt={4} size="sm">
+          // a div, not a p: subtitles may hold badges (block elements can't sit inside a paragraph)
+          <Text component="div" c="dimmed" mt={4} size="sm">
             {subtitle}
           </Text>
         )}

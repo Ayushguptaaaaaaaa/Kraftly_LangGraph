@@ -44,7 +44,7 @@ function ChangePasswordForm({ send, onDone }: { send: Send<{ current_password: s
         <PasswordInput label="Current password" autoComplete="current-password" data-autofocus {...form.getInputProps("current_password")} />
         <PasswordInput label="New password" autoComplete="new-password" description="At least 8 characters" {...form.getInputProps("new_password")} />
         <PasswordInput label="Type it again" autoComplete="new-password" {...form.getInputProps("confirm")} />
-        <Button type="submit" loading={busy}>Change password</Button>
+        <Button type="submit" variant="light" loading={busy}>Change password</Button>
       </Stack>
     </form>
   );
@@ -126,7 +126,7 @@ function InviteForm({ send, onDone }: { send: Send<{ email: string; display_name
         <Text size="sm" c="dimmed">They get an email with a link to choose a password. Staff sign in with the Admin login.</Text>
         <TextInput label="Name" data-autofocus {...form.getInputProps("display_name")} />
         <TextInput label="Email" type="email" {...form.getInputProps("email")} />
-        <Button type="submit" loading={busy} leftSection={<IconMail size={16} />}>Send invite</Button>
+        <Button type="submit" variant="light" loading={busy} leftSection={<IconMail size={16} />}>Send invite</Button>
       </Stack>
     </form>
   );

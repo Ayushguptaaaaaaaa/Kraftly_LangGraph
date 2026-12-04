@@ -14,7 +14,7 @@ export type LegalDetails = {
   grievance_officer: string | null; jurisdiction: string | null; trial_days: number; grace_days: number;
 };
 
-function useLegal() {
+export function useLegal() {
   return useQuery({ queryKey: ["legal"], queryFn: () => api<LegalDetails>("/auth/legal"), staleTime: Infinity });
 }
 

@@ -195,10 +195,13 @@ trace, and what is sent has customer names as placeholders and contact details r
 |---|---|
 | 🗂️ **Inventory, label by label** | Category → subcategory → design label → stock. Add 50 designs at once or import Excel (with dealer columns). Gold, silver, platinum and **imitation** (AD, Kundan, oxidised). |
 | 🧾 **Bills with PDF** | Customer, several designs, discount and GST (CGST + SGST). Numbered bills with a downloadable PDF. |
-| 👥 **Customers & dealers** | Customers by city, state, country; dealers with GSTIN; every purchase linked to its dealer. |
+| 👥 **Parties** | Customers and dealers on one page; click anyone for their statement (bills, or deliveries) with totals and Excel. |
+| 📒 **Item statement** | Each design's stock ledger: opening, every entry with the running balance, closing; Excel export. |
 | 📊 **Excel-style explorer** | Filter, group, sort, drill down and export sales and purchases (e.g. *November + India → top customer*). |
 | 📅 **Stock by day, month, quarter** | Opening, received, sold, closing, revenue and profit per design, its dealer and who bought it; sort by anything. |
 | ⚡ **Live dashboard** | KPIs, stock health, trends and alerts over Server-Sent Events. |
+| 🧭 **Simple by design** | One period picker for the whole app, one main button per page, a reports hub, "More filters" for the rarely used ones, a help panel and a first-run checklist. |
+| 📱 **Installable** | A PWA: install it on a phone or PC; it opens like an app. Only the app is cached, never shop data. |
 | 🤖 **AI insights report** | LangGraph hub-and-spoke: a supervisor + 6 specialist agents: conclusion, actions, what sells, who buys and from where, stock risks, entries to check, purchase budget. |
 | 💬 **AI accountant chat** | Instant answers for common questions; a supervisor agent asks specialist agents (MCP tools, RAG with sources) and writes the answer. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
@@ -285,7 +288,7 @@ confirmation email's link is printed in the backend log). Click **Load demo data
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 170 tests, on PostgreSQL
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 173 tests, on PostgreSQL
 cd frontend; npm run test; npm run build
 ```
 Tests use `TEST_DATABASE_URL` (or `DATABASE_URL`) and run in a throwaway schema that is dropped afterwards, so your
@@ -327,7 +330,9 @@ backend/
 ├── knowledge/                       # RAG corpus (markdown)
 ├── langgraph.json                   # graphs for LangGraph Studio / `langgraph dev`
 └── tests/
-frontend/                            # React app (unchanged API)
+frontend/
+├── public/sw.js manifest.webmanifest # installable app (PWA); staticwebapp.config.json (headers)
+└── src/                             # React app: pages/, components/ (FilterBar, PeriodPicker, HelpDrawer), lib/help.ts
 ```
 
 ---

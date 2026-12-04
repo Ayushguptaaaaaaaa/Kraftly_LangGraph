@@ -55,7 +55,6 @@ import { errorMessage } from "../../api/client";
 import { useDashboard, useInsightRun, useInsightRuns, useInsightsLatest, usePeriodParams, useRunningInsights, useStartInsights } from "../../api/hooks";
 import { useJobEvents } from "../../api/sse";
 import type { InsightRun, JobStep, WhoRow, WhoSummary } from "../../api/types";
-import { PeriodPicker } from "../../components/PeriodPicker";
 import { EmptyBox, ErrorState, LabelCode, PageHeader, SectionCard } from "../../components/ui";
 import { CATEGORY_COLORS, METAL_LABEL } from "../../lib/constants";
 import { celebrate } from "../../lib/confetti";
@@ -447,7 +446,7 @@ function ReportView({ run }: { run: InsightRun }) {
         <SectionCard
           title="Purchase plan & budget"
           icon={<IconShoppingCart size={18} />}
-          actions={run.purchase_plan && <Button size="xs" onClick={() => navigate(`/app/purchase-plans/${run.purchase_plan!.id}`)}>Open purchase plan →</Button>}
+          actions={run.purchase_plan && <Button size="xs" variant="light" onClick={() => navigate(`/app/purchase-plans/${run.purchase_plan!.id}`)}>Open purchase plan →</Button>}
         >
           <Grid gap="md" align="center">
             <Grid.Col span={{ base: 12, sm: 5 }}>
@@ -590,7 +589,6 @@ export default function InsightsPage() {
       }
       actions={
         <>
-          <PeriodPicker compact />
           {runs && runs.length > 0 && (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>

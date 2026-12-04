@@ -176,7 +176,8 @@ def get_or_create_dealer(db: Session, user: User | None, name: str, city: str | 
 def list_dealers(db: Session, q: str | None = None) -> list[dict]:
     query = db.query(Dealer).filter(Dealer.is_active.is_(True))
     if q:
-        query = query.filter(Dealer.name_key.like(f"%{q.strip().lower()}%"))
+        like = f"%{q.strip().lower()}%"
+        query = query.filter(or_(Dealer.name_key.like(like), Dealer.city.ilike(like), Dealer.gstin.ilike(like)))
     rows = query.order_by(Dealer.name_key).all()
     stats = _dealer_stats(db, [d.id for d in rows])
     return [dealer_out(d, stats.get(d.id)) for d in rows]

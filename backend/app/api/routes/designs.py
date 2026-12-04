@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.api.routes.periods import period_dep
 from app.core.database import get_db
 from app.core.deps import CurrentUser
 from app.models import User
@@ -19,10 +20,11 @@ from app.schemas.catalog import (
     NextLabels,
     PhotoOut,
 )
-from app.services import design_service, import_export_service, metrics_service
+from app.services import design_service, import_export_service, metrics_service, period_service, statement_service
 from app.services.serializers import design_list_item
 
 router = APIRouter(prefix="/designs", tags=["designs"])
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _csv(v: str | None) -> list[str] | None:
@@ -145,3 +147,18 @@ def delete_photo(design_id: int, db: Session = Depends(get_db), user: User = Cur
 @router.get("/{design_id}/history", response_model=DesignHistory)
 def history(design_id: int, months: int = 12, db: Session = Depends(get_db), _: User = CurrentUser):
     return design_service.history(db, design_id, months)
+
+
+@router.get("/{design_id}/statement")
+def item_statement(design_id: int, p: period_service.Period = Depends(period_dep), db: Session = Depends(get_db),
+                   _: User = CurrentUser):
+    """Stock ledger of one design for a period: opening, every entry with a running balance, closing."""
+    return statement_service.item_statement(db, design_id, p)
+
+
+@router.get("/{design_id}/statement/export")
+def item_statement_export(design_id: int, p: period_service.Period = Depends(period_dep),
+                          db: Session = Depends(get_db), _: User = CurrentUser):
+    name, data = statement_service.item_statement_xlsx(db, design_id, p)
+    return StreamingResponse(iter([data]), media_type=XLSX_TYPE,
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
