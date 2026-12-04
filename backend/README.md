@@ -65,6 +65,14 @@ The first start creates shop 1 from `SHOP_NAME` with the `SEED_*` logins. Script
 - Limits: staff logins, AI reports a month, AI chat answers a day. After the daily AI answers, chat still answers
   from the shop's numbers without the AI write-up. `BILLING_ENABLED=false` turns all of this off.
 
+## AI guardrails
+
+`app/ai/guardrails/`: input screening (`input_guard.py`), PII masking (`pii.py`), the grounded-number check
+(`grounding.py`) and the prompt-leak check plus the safety rules added to every agent (`output_guard.py`). Switch
+layers off with `GUARD_INPUT`, `GUARD_PII_MASKING` and `GUARD_GROUNDING` (all on by default). Blocked questions are
+answered with a fixed reply and don't count toward the plan's daily AI answers. `tests/test_guardrails.py` covers
+each layer and runs the agents with a scripted model to check exactly what the model was sent.
+
 ## Production settings
 
 `APP_ENV=production` refuses to start with laptop defaults: a short or default `JWT_SECRET`, default seed passwords, the

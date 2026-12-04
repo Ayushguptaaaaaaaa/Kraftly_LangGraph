@@ -145,6 +145,18 @@ to run the MCP server as a separate service (e.g. its own container on Azure).
   (role-specific retrieval instead of pasting all domain knowledge into every prompt), and the `search_knowledge` MCP tool.
 * Offline / no key: local hashing embeddings + BM25 keep retrieval working.
 
+### Guardrails (`backend/app/ai/guardrails/`)
+
+| Layer | What it does |
+|---|---|
+| **Input screening** | Rule-based, before any model call: prompt injection (incl. full-width / zero-width disguises), questions about other shops, clearly off-topic tasks. A polite fixed reply; no tokens spent. |
+| **Prompt hardening** | Every agent's system prompt ends with safety rules; the question and history sit inside `<question>` / `<chat_history>` tags as data. |
+| **PII masking** | A per-request vault (ContextVar): customer names become `Customer C12` in prompts, retrieved passages and **every MCP tool result**; tool arguments are un-masked before the tool runs; the final answer is un-masked. Phone, email, PAN, Aadhaar and card numbers typed in a question are removed. Real customer names never reach Gemini. |
+| **Grounded numbers** | Every ₹ and % figure in an AI answer or report is matched (at its written precision) to the numbers the agents actually saw. Unmatched figures show under the answer: "check before acting". |
+| **Leak check** | A random canary in every system prompt and a 10-word shingle check stop answers that repeat the instructions. |
+
+Platform admins see the counts (blocked, masked, unverified) on the Platform page.
+
 ---
 
 ## ✨ Features
@@ -161,6 +173,7 @@ to run the MCP server as a separate service (e.g. its own container on Azure).
 | 💬 **AI accountant chat** | Instant answers for common questions; a supervisor agent asks specialist agents (MCP tools, RAG with sources) and writes the answer. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
 | 🔐 **Self-serve accounts** | Shops sign up with their GSTIN, confirm their email, invite staff, reset passwords. A public demo shop and a platform-admin view. |
+| 🛡️ **AI guardrails** | Prompt-injection and topic screening, customer names masked before the model, every ₹ / % figure checked against your data, prompt-leak canary. |
 | 💳 **Subscriptions** | Free trial, plans with staff and AI limits, UPI QR / bank transfer payments checked by UTR, receipts, grace days, then read-only. |
 | 🏪 **Many shops, one app** | Every shop's data is kept apart twice: by the app on every query and by PostgreSQL row-level security. |
 | 🔌 **MCP server** | Use the shop's tools and knowledge from Claude Desktop, VS Code or any MCP client. |
@@ -242,7 +255,7 @@ confirmation email's link is printed in the backend log). Click **Load demo data
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 100 tests, on PostgreSQL
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 134 tests, on PostgreSQL
 cd frontend; npm run test; npm run build
 ```
 Tests use `TEST_DATABASE_URL` (or `DATABASE_URL`) and run in a throwaway schema that is dropped afterwards, so your

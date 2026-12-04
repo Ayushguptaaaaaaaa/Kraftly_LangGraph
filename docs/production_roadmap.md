@@ -18,7 +18,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | M2 | Multi-tenancy: one database, every row belongs to a shop; Postgres row-level security | ✅ |
 | M3 | Accounts: self-serve sign-up with GSTIN, email verification, password reset, staff invites, super-admin, public demo shop | ✅ |
 | M4 | Subscriptions: plans and limits, manual UPI / net-banking payment with UTR approval, receipts | ✅ |
-| M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check | ⏳ |
+| M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check | ✅ |
 | M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ⏳ |
 | M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ⏳ |
 | M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ⏳ |
@@ -81,6 +81,21 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **Limits**: inviting staff past the limit and AI reports past the month's limit get 402 `PLAN_LIMIT`. Past the
   daily AI chat limit, chat still answers from the shop's numbers without the AI write-up.
 - The demo shop is free with Basic limits; `BILLING_ENABLED=false` makes every shop free.
+
+### M5 · LLM guardrails ✅
+- **Input screening** (rule-based, before any model call): prompt injection and jailbreak phrasing, including
+  full-width and zero-width disguises; questions about other shops' data; clearly off-topic tasks (code,
+  homework, politics, trading tips) when the question has no shop or jewellery word. A fixed, polite reply with
+  suggestions; it does not use the plan's AI answers.
+- **Prompt hardening**: safety rules at the end of every agent's system prompt; the user's question and the
+  history are wrapped in tags and called information, not instructions.
+- **PII masking**: customer names are swapped for placeholders (`Customer C12`) in prompts, retrieved knowledge
+  and MCP tool results, and swapped back in the answer; tool arguments are swapped back before the tool runs.
+  Contact details and ID numbers typed into a question are removed. Dealer names stay (businesses).
+- **Grounded numbers**: money and % figures in chat answers and insights reports are matched to the data the
+  agents saw, at the precision written. Unmatched figures are listed under the answer ("check before acting").
+- **Prompt-leak check**: a random canary per start, plus a 10-word overlap check against the instructions.
+- Counters on the Platform page; `GUARD_*` settings switch layers off. M6 adds a red-team eval set on top.
 
 ## Decisions
 

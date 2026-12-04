@@ -66,9 +66,11 @@ class AgentSpec:
 def build_prompt(spec: AgentSpec) -> ChatPromptTemplate:
     """The agent's prompt template. Skills and knowledge are template *variables*, so text inside them is never
     parsed as a placeholder."""
+    from app.ai.guardrails.output_guard import SAFETY_RULES
+
     p, t = spec.persona, spec.task_cfg
     system = (f"You are the {p['role'].strip()}.\nGoal: {p['goal'].strip()}\n\n{p['backstory'].strip()}"
-              "\n\n{skills}{knowledge}")
+              "\n\n{skills}{knowledge}" + SAFETY_RULES.replace("{", "{{").replace("}", "}}"))
     human = f"{t['description'].strip()}\n\nExpected output: {t['expected_output'].strip()}"
     return ChatPromptTemplate.from_messages([("system", system), ("human", human)]).partial(
         skills=skills_prompt(spec.skills), knowledge="")
@@ -82,8 +84,12 @@ def knowledge_block(knowledge: str | None) -> str:
 
 
 def render_messages(spec: AgentSpec, inputs: dict[str, Any], knowledge: str | None = None) -> list[BaseMessage]:
-    """[SystemMessage, HumanMessage] for this spec. Raises KeyError if an input the templates need is missing."""
-    return build_prompt(spec).invoke({**inputs, "knowledge": knowledge_block(knowledge)}).to_messages()
+    """[SystemMessage, HumanMessage] for this spec. Raises KeyError if an input the templates need is missing.
+    With an active PII vault, customer names in the inputs and knowledge become placeholders (guardrails.pii)."""
+    from app.ai.guardrails import pii
+
+    inputs = pii.mask_inputs({**inputs, "knowledge": knowledge_block(knowledge)})
+    return build_prompt(spec).invoke(inputs).to_messages()
 
 
 def create_specialist(spec: AgentSpec, llm, tools: list[BaseTool], system_prompt: SystemMessage | str, **kwargs):

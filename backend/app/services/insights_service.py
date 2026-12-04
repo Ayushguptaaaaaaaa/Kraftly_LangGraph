@@ -41,13 +41,17 @@ def start_run(db: Session, user: User, period_type: str, anchor: date | None) ->
 
 def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anchor: str) -> None:
     from app.ai.graphs.insights import run_insights
+    from app.ai.guardrails import pii
     from app.ai.llm import AI_LOCK, model_manager
 
     with AI_LOCK:
         try:
             job_service.start(job_id)
             model_manager.count("run")
-            run_insights(run_id, job_id, user_id, period_type, anchor)  # LangGraph supervisor + specialists
+            with SessionLocal() as db:
+                names = pii.customer_names(db)
+            with pii.protect(names=names):      # customer names stay out of every prompt and tool result
+                run_insights(run_id, job_id, user_id, period_type, anchor)  # LangGraph supervisor + specialists
             job_service.finish(job_id, "insight_run", run_id, JobType.INSIGHTS_RUN.value)
         except Exception as e:  # noqa: BLE001
             log.exception("Insights run failed")

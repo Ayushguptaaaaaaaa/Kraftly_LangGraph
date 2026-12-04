@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     LLM_CHAT_TIMEOUT_SECONDS: int = 25
     LLM_CHAT_MAX_RPM: int = 14
     CHAT_INSTANT_ANSWERS: bool = True   # answer common questions instantly from data, AI for the rest
+    # LLM guardrails (M5)
+    GUARD_INPUT: bool = True            # screen chat questions: prompt injection, other shops, off-topic
+    GUARD_PII_MASKING: bool = True      # customer names -> placeholders, phone / email / ID numbers removed
+    GUARD_GROUNDING: bool = True        # check that money and % figures in AI answers exist in the shop's data
     GEMINI_API_KEY: SecretStr = SecretStr("")
     GOOGLE_API_KEY: SecretStr = SecretStr("")
     LLM_MAX_RPM: int = 4

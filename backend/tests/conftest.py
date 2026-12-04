@@ -138,3 +138,16 @@ def api(client, owner):
 @pytest.fixture()
 def admin_api(client, admin):
     return Api(client, admin)
+
+
+@pytest.fixture()
+def platform(client):
+    """The seeded first shop's owner, made a platform admin."""
+    from app.core.database import system_session
+    from app.models import User
+
+    _login(client, "owner", "OWNER")              # first start has created the shop
+    with system_session() as s:
+        s.query(User).filter(User.username == "owner").one().is_platform_admin = True
+        s.commit()
+    return Api(client, _login(client, "owner", "OWNER"))

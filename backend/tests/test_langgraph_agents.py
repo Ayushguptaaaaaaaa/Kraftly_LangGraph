@@ -83,7 +83,7 @@ class ScriptedChat(BaseChatModel):
                          "whats_selling": "", "whats_not_selling": "", "money_view": "", "customers_view": "",
                          "risks": "", "data_quality_notes": []})
         elif "Head Accountant" in system:  # the chat supervisor
-            question = re.search(r"Question: (.*)", human).group(1).strip()
+            question = re.search(r"<question>(.*?)</question>", human, re.S).group(1).strip()
             if tool_results:
                 replies = [json.loads(str(t.content))["answer_markdown"] for t in tool_results]
                 msg = final({"answer_markdown": "Supervisor: " + " / ".join(replies), "follow_up_questions": []})

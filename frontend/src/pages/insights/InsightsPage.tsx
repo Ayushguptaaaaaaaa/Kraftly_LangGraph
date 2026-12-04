@@ -25,6 +25,7 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
+import { FigureCheck } from "../../components/FigureCheck";
 import { AreaChart, DonutChart } from "@mantine/charts";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
@@ -333,6 +334,7 @@ function ReportView({ run }: { run: InsightRun }) {
               {r.data_quality_notes.map((n) => <List.Item key={n}>{n}</List.Item>)}
             </List>
           )}
+          <FigureCheck checks={r.checks} />
         </Paper>)}
 
       {sec(1,

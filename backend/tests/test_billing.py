@@ -10,7 +10,7 @@ import pytest
 
 from app.core import email as mailer
 from app.core.clock import now_utc
-from tests.conftest import Api, _login
+from tests.conftest import Api
 from tests.test_accounts import PASSWORD, bearer, last_link, login, signup_body
 
 UPI = "kraftly-test@okbank"
@@ -28,19 +28,6 @@ def new_shop(client, n: int = 1) -> Api:
     assert client.post("/api/v1/auth/signup", json=signup_body(n)).status_code == 201
     r = client.post("/api/v1/auth/verify-email", json={"token": last_link("verify-email")})
     return Api(client, bearer(r.json()["access_token"]))
-
-
-@pytest.fixture()
-def platform(client):
-    """The seeded first shop's owner, made a platform admin."""
-    from app.core.database import system_session
-    from app.models import User
-
-    _login(client, "owner", "OWNER")              # first start has created the shop
-    with system_session() as s:
-        s.query(User).filter(User.username == "owner").one().is_platform_admin = True
-        s.commit()
-    return Api(client, _login(client, "owner", "OWNER"))
 
 
 def plan_id(api, code: str) -> int:

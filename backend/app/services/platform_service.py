@@ -59,6 +59,9 @@ def shops(q: str | None = None) -> dict:
             "payments_to_check": s.query(func.count(Payment.id)).filter(Payment.status == PaymentStatus.PENDING)
             .scalar() or 0,
         }
+    from app.ai import guardrails
+
+    stats["guardrails"] = guardrails.stats()     # since the last start, all shops (platform admins only)
     return {"items": items, "stats": stats}
 
 

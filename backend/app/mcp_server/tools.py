@@ -354,12 +354,17 @@ def _threaded(fn: Callable[..., dict]):
 
     @functools.wraps(fn)
     async def handler(**kwargs: Any) -> str:
-        call = functools.partial(fn, **kwargs)
+        from app.ai.guardrails import pii
+
+        vault = pii.current()     # set by an in-process agent run: names in, placeholders out
+        call = functools.partial(fn, **(vault.tool_args(kwargs) if vault else kwargs))
         shop = _request_shop()
         if shop is None:          # in-process transport: the agent's shop is already in context
-            return to_json(await anyio.to_thread.run_sync(call))
-        with shop_scope(shop):    # HTTP transport: the shop the endpoint authorised (http.py)
-            return to_json(await anyio.to_thread.run_sync(call))
+            out = to_json(await anyio.to_thread.run_sync(call))
+        else:
+            with shop_scope(shop):    # HTTP transport: the shop the endpoint authorised (http.py)
+                out = to_json(await anyio.to_thread.run_sync(call))
+        return vault.tool_result(out) if vault else out
 
     return handler
 

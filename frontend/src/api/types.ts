@@ -34,7 +34,10 @@ export interface PlatformShop {
 }
 export interface PlatformShops {
   items: PlatformShop[];
-  stats: { shops: number; active: number; new_this_week: number; unverified: number; paying: number; payments_to_check: number };
+  stats: {
+    shops: number; active: number; new_this_week: number; unverified: number; paying: number; payments_to_check: number;
+    guardrails?: Record<string, number>;
+  };
 }
 
 // Plan & billing (subscriptions)
@@ -207,6 +210,7 @@ export interface InsightsReport {
   key_numbers: { label: string; value: string }[];
   recommended_actions: { title: string; why: string; priority: Priority; target: string }[];
   whats_selling: string; whats_not_selling: string; money_view: string; risks: string; data_quality_notes: string[];
+  checks?: AnswerChecks;
   customers_view?: string;
 }
 export interface WhoRow { name: string; pieces: number; revenue: number; share_pct: number; bills: number }
@@ -243,9 +247,10 @@ export interface ChatMessage {
   payload: {
     table?: { columns: string[]; rows: (string | number | null)[][] } | null;
     chart?: { type: "bar" | "line" | "pie"; title: string; data: { label: string; value: number }[]; value_format: "number" | "inr" } | null;
-    follow_up_questions?: string[]; model_used?: string; seconds?: number;
+    follow_up_questions?: string[]; model_used?: string; seconds?: number; checks?: AnswerChecks | null;
   };
 }
+export interface AnswerChecks { numbers?: { checked: number; unverified: string[] } }
 export interface ChatSessionInfo { id: number; title: string; updated_at: string; message_count: number }
 
 export interface Settings {

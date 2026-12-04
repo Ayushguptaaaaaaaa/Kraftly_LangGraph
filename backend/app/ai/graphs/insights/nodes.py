@@ -55,6 +55,33 @@ def _skip(job_id: str, step: str, note: str) -> None:
     job_service.update_step(job_id, step, "DONE", model_used="system", note=note)
 
 
+def _strings(x) -> list[str]:
+    if isinstance(x, str):
+        return [x]
+    if isinstance(x, dict):
+        return [s for v in x.values() for s in _strings(v)]
+    if isinstance(x, list | tuple):
+        return [s for v in x for s in _strings(v)]
+    return []
+
+
+def _guarded(state: InsightsState, outputs: dict) -> dict:
+    """Customer placeholders back to names, then the grounded-number check over everything the agents wrote
+    (the result rides along in report.checks)."""
+    from app.ai.guardrails import grounding, pii, record
+    from app.core.config import get_settings
+
+    vault = pii.current()
+    out = vault.unmask_obj(outputs) if vault else dict(outputs)
+    if get_settings().GUARD_GROUNDING and out.get("report"):
+        evidence = grounding.evidence_numbers(state["pack"], vault.evidence if vault else [])
+        result = grounding.check(" | ".join(_strings(out)), evidence)
+        if result.unverified:
+            record("unverified_figures", count=len(result.unverified), where="insights")
+        out["report"] = {**out["report"], "checks": {"numbers": result.as_dict()}}
+    return out
+
+
 async def _single(spec, inputs, llm, callbacks, knowledge=None):
     return [await run_agent(spec, inputs, llm, knowledge=knowledge, callbacks=callbacks)]
 
@@ -82,7 +109,7 @@ def save(state: InsightsState, runtime: Runtime[InsightsContext]) -> dict:
     ctx = runtime.context
     job_service.update_step(ctx.job_id, "save", "RUNNING")
     models = list(dict.fromkeys(state.get("models", [])))
-    o = state.get("outputs", {})
+    o = _guarded(state, state.get("outputs", {}))
     with SessionLocal() as db:
         run = db.get(InsightRun, ctx.run_id)
         run.stock_position, run.demand, run.anomalies = o.get("stock_position"), o.get("demand"), o.get("anomalies")

@@ -32,6 +32,22 @@ function Stat({ label, value }: { label: string; value: number | undefined }) {
 }
 
 // ---------------------------------------------------------------- shops
+const GUARD_LABEL: Record<string, string> = {
+  blocked_injection: "prompt injection blocked", blocked_other_shops: "other-shop questions blocked",
+  blocked_off_topic: "off-topic questions declined", blocked_prompt_leak: "instruction leaks stopped",
+  pii_masked: "requests with customer names masked", pii_scrubbed: "contact details / IDs removed",
+  unverified_figures: "answers with unverified figures",
+};
+
+function GuardrailLine({ counts }: { counts?: Record<string, number> }) {
+  const parts = Object.entries(counts ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${GUARD_LABEL[k] ?? k}`);
+  return (
+    <Text size="xs" c="dimmed" mb="md">
+      AI guardrails since the last restart: {parts.length ? parts.join(" · ") : "nothing to report yet"}.
+    </Text>
+  );
+}
+
 type SubBody = { plan_id: number | null; paid_until: string | null; trial_days: number | null };
 
 function SubscriptionForm({ shop, plans, send, onDone }: { shop: PlatformShop; plans: Plan[]; send: Send<SubBody>; onDone: () => void }) {
@@ -108,6 +124,7 @@ function ShopsTab() {
         <Stat label="New this week" value={data?.stats.new_this_week} />
         <Stat label="Email not confirmed" value={data?.stats.unverified} />
       </SimpleGrid>
+      <GuardrailLine counts={data?.stats.guardrails} />
       <Paper className="soft-card" p="md" radius="lg">
         <TextInput leftSection={<IconSearch size={16} />} placeholder="Search name, GSTIN, city or email" value={q}
           onChange={(e) => setQ(e.currentTarget.value)} mb="md" maw={420} />

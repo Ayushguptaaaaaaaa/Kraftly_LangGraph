@@ -143,8 +143,17 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
         with SessionLocal() as db:
             snap = shop_snapshot(db)
         job_service.update_step(job_id, "think", "DONE")
+        verdict = _screen(question)
         quick = instant_answers.answer(question, snap) if get_settings().CHAT_INSTANT_ANSWERS else None
-        if quick is not None:
+        checks = None
+        if not verdict.allowed:
+            from app.ai.guardrails.input_guard import SUGGESTIONS
+            from app.ai.outputs import ChatAnswer
+
+            ans = ChatAnswer(answer_markdown=verdict.reply, follow_up_questions=SUGGESTIONS)
+            model = f"guardrail · {verdict.reason}"
+            job_service.update_step(job_id, "answer", "DONE", model_used="guardrail")
+        elif quick is not None:
             ans, model = quick, "instant"
             job_service.update_step(job_id, "answer", "DONE", model_used="instant")
         elif not use_ai:
@@ -152,9 +161,8 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
             job_service.update_step(job_id, "answer", "DONE", model_used="rule-based")
         else:
             model_manager.count("chat")
-            outs, model = _ai_answer(job_id, role, question, history, snap)
-            ans = outs[0]
-        _save_answer(job_id, msg_id, ans, model, t0)
+            ans, model, checks = _ai_answer(job_id, role, question, history, snap)
+        _save_answer(job_id, msg_id, ans, model, t0, checks)
     except Exception as e:  # noqa: BLE001
         log.exception("Chat answer failed")
         with SessionLocal() as db:
@@ -166,32 +174,69 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
         job_service.fail(job_id, str(e)[:200], JobType.CHAT_ANSWER.value)
 
 
+def _screen(question: str):
+    """Input guardrail (prompt injection, other shops, off-topic) before any model call."""
+    from app.ai.guardrails import record
+    from app.ai.guardrails.input_guard import ALLOW, screen
+    from app.core.config import get_settings
+
+    if not get_settings().GUARD_INPUT:
+        return ALLOW
+    verdict = screen(question)
+    if not verdict.allowed:
+        record(f"blocked_{verdict.reason}")
+    return verdict
+
+
 def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: dict):
-    """Chat supervisor agent -> specialist agents (MCP tools, RAG for knowledge questions)."""
+    """Chat supervisor agent -> specialist agents (MCP tools, RAG for knowledge questions), inside the guardrails:
+    contact details removed from what the user typed, customer names masked for the model and restored in the
+    answer, then the prompt-leak and grounded-number checks. Returns (answer, model_used, checks)."""
     from app.ai import instant_answers
+    from app.ai.agents.registry import CHAT_SUPERVISOR
     from app.ai.graphs.chat import agents_label, answer_question
+    from app.ai.guardrails import grounding, output_guard, pii, record
     from app.ai.llm import model_manager
+    from app.ai.outputs import ChatAnswer
     from app.ai.runner import run_agent_step
+    from app.core.config import get_settings
 
     consulted: list[str] = []
+    asked = pii.scrub(question)
+    said = [pii.scrub(h) for h in history]
 
     async def work(llm, callbacks):
         consulted.clear()
-        ans, agents = await answer_question(llm, callbacks, question=question, history=history,
+        ans, agents = await answer_question(llm, callbacks, question=asked, history=said,
                                             role="owner" if role == "OWNER" else "admin", snapshot=snap)
         consulted.extend(agents)
         return [ans]
 
-    outs, model = run_agent_step(
-        job_id=job_id, step_keys=["answer"], work=work,
-        fallback=lambda: [instant_answers.answer(question, snap, strict=False)],
-        kinds=model_manager.chat_kinds(), retries=1)
-    if model != "rule-based":
-        model = f"{model} · {agents_label(consulted)}"
-    return outs, model
+    with SessionLocal() as db:
+        names = pii.customer_names(db)
+    with pii.protect(names=names) as vault:
+        outs, model = run_agent_step(
+            job_id=job_id, step_keys=["answer"], work=work,
+            fallback=lambda: [instant_answers.answer(question, snap, strict=False)],
+            kinds=model_manager.chat_kinds(), retries=1)
+        if model == "rule-based":            # computed from the data: nothing to check
+            return outs[0], model, None
+        ans = vault.unmask_model(outs[0])
+        evidence = grounding.evidence_numbers(snap, vault.evidence, question, history)
+    model = f"{model} · {agents_label(consulted)}"
+    if output_guard.leaks(ans.answer_markdown, [output_guard.SAFETY_RULES, CHAT_SUPERVISOR.persona["backstory"]]):
+        record("blocked_prompt_leak")
+        return ChatAnswer(answer_markdown=output_guard.LEAK_REPLY), f"guardrail · prompt_leak ({model})", None
+    if not get_settings().GUARD_GROUNDING:
+        return ans, model, None
+    table = " ".join(" ".join(map(str, r)) for r in (ans.table.rows if ans.table else []))
+    result = grounding.check(f"{ans.answer_markdown} {table}", evidence)
+    if result.unverified:
+        record("unverified_figures", count=len(result.unverified))
+    return ans, model, {"numbers": result.as_dict()}
 
 
-def _save_answer(job_id: str, msg_id: int, ans, model: str, t0: float) -> None:
+def _save_answer(job_id: str, msg_id: int, ans, model: str, t0: float, checks: dict | None = None) -> None:
     import time
 
     with SessionLocal() as db:
@@ -200,8 +245,9 @@ def _save_answer(job_id: str, msg_id: int, ans, model: str, t0: float) -> None:
         m.payload = {"table": ans.table.model_dump() if ans.table else None,
                      "chart": ans.chart.model_dump() if ans.chart else None,
                      "follow_up_questions": ans.follow_up_questions[:3], "model_used": model,
-                     "ai": not (model == "instant" or model.startswith("rule-based")),   # counts toward the plan
-                     "seconds": round(time.time() - t0, 1)}
+                     # counts toward the plan's daily AI answers
+                     "ai": not (model == "instant" or model.startswith(("rule-based", "guardrail"))),
+                     "checks": checks, "seconds": round(time.time() - t0, 1)}
         m.status = MessageStatus.COMPLETE
         db.commit()
     log.info("Chat answered in %.1fs with %s", time.time() - t0, model)

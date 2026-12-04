@@ -11,6 +11,7 @@ import { errorMessage } from "../../api/client";
 import { createChatSession, postChatMessage, useChatSession, useChatSessions, useChatSuggestions } from "../../api/hooks";
 import { useJobEvents } from "../../api/sse";
 import type { ChatMessage } from "../../api/types";
+import { FigureCheck } from "../../components/FigureCheck";
 import { CATEGORY_COLORS } from "../../lib/constants";
 import { formatINR, formatNumber, formatRelative } from "../../lib/format";
 import { useAuth } from "../../stores";
@@ -33,6 +34,7 @@ function modelLabel(m?: string) {
   if (!m) return "";
   if (m === "rule-based") return "Automatic";
   if (m === "instant") return "⚡ Instant · from your data";
+  if (m.startsWith("guardrail")) return "Safety check";
   return m.replace("gemini/", "").replace(/-/g, " ").replace("gemini", "Gemini");
 }
 
@@ -126,6 +128,7 @@ function Bubble({ m, onAsk }: { m: ChatMessage; onAsk: (q: string) => void }) {
             </Box>
             {m.payload.table && <AnswerTable table={m.payload.table} />}
             {m.payload.chart && m.payload.chart.data?.length > 0 && <AnswerChart chart={m.payload.chart} />}
+            <FigureCheck checks={m.payload.checks} />
           </Paper>
           <Group gap={6} mt={4}>
             <Text size="10px" c="dimmed">
