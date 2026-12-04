@@ -41,7 +41,7 @@ SAFE = dict(
     SEED_ADMIN_PASSWORD="Admin-pass-2026!", DATABASE_URL="postgresql+psycopg://app:pw@db.example.com/kraftly",
     CORS_ORIGINS=["https://kraftly.example.com"], LLM_MOCK_MODE=False, EMAIL_BACKEND="acs",
     EMAIL_FROM="DoNotReply@example.azurecomm.net", ACS_CONNECTION_STRING=SecretStr("endpoint=https://x/;accesskey=y"),
-    APP_BASE_URL="https://kraftly.example.com", _env_file=None,
+    APP_BASE_URL="https://kraftly.example.com", UPI_ID="kraftly@okbank", _env_file=None,
 )
 
 
@@ -58,6 +58,7 @@ def test_production_settings_accepted_when_safe():
     ({"EMAIL_BACKEND": "console"}, "EMAIL_BACKEND"),
     ({"ACS_CONNECTION_STRING": SecretStr("")}, "ACS_CONNECTION_STRING"),
     ({"APP_BASE_URL": "http://localhost:5173"}, "APP_BASE_URL"),
+    ({"UPI_ID": ""}, "UPI_ID"),
 ])
 def test_production_settings_rejected(override, problem):
     """Each unsafe setting is named in the problems list."""

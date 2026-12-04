@@ -8,6 +8,7 @@ sqlalchemy>=2.0,<3
 psycopg[binary]>=3.2,<4   # PostgreSQL driver
 alembic>=1.14,<2         # database migrations (backend/migrations)
 azure-communication-email>=1.0,<2   # sign-up / password-reset emails (EMAIL_BACKEND=acs)
+segno>=1.6,<2            # UPI payment QR codes (subscriptions)
 pydantic>=2.7,<3
 pydantic-settings>=2.3
 bcrypt>=4.1

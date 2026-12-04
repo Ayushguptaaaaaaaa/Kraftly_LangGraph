@@ -326,10 +326,14 @@ def invite(db: Session, owner: User, email: str, display_name: str) -> dict:
         raise _field_error("display_name", "Enter the person's name (up to 100 characters).")
     if _email_taken(email):
         raise _field_error("email", "This email already has a Kraftly account.", "EMAIL_TAKEN", 409)
+    from app.services import subscription_service
+
     now = now_utc()
     for old in db.query(AuthToken).filter(AuthToken.purpose == TokenPurpose.INVITE, AuthToken.email == email,
                                           AuthToken.used_at.is_(None)).all():
         old.used_at = now                              # one live invite per address
+    db.flush()
+    subscription_service.check_staff_limit(db)
     token = _new_link(db, TokenPurpose.INVITE, email, role=Role.ADMIN, display_name=name, created_by=owner)
     shop_name = db.get(Shop, current_shop_id()).name
     audit_service.log(db, owner, "INVITE", "user", None, after={"email": email, "role": Role.ADMIN.value})
@@ -393,6 +397,10 @@ def set_member_active(db: Session, owner: User, user_id: int, active: bool) -> d
     if member.id == owner.id or member.role == Role.OWNER:
         raise AppError("FORBIDDEN", "Owners can't be switched off here.", 403)
     if member.is_active != active:
+        if active:
+            from app.services import subscription_service
+
+            subscription_service.check_staff_limit(db)
         member.is_active = active
         if not active:
             member.token_version += 1                 # signs them out now

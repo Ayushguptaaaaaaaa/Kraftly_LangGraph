@@ -26,6 +26,7 @@ import {
   IconChartBar,
   IconChevronsLeft,
   IconChevronsRight,
+  IconCreditCard,
   IconCrown,
   IconDiamond,
   IconDots,
@@ -42,6 +43,7 @@ import {
 import { motion } from "motion/react";
 import { Suspense, useCallback } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { useBilling } from "../api/billing";
 import { api } from "../api/client";
 import { useDashboard, useInsightsLatest, useRunningInsights, useSettings } from "../api/hooks";
 import { notifyInsightsReady, useLiveEvents } from "../api/sse";
@@ -183,6 +185,9 @@ function UserMenu() {
         <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => navigate("/app/settings")}>
           Settings
         </Menu.Item>
+        <Menu.Item leftSection={<IconCreditCard size={16} />} onClick={() => navigate("/app/billing")}>
+          Plan & billing
+        </Menu.Item>
         <Menu.Item
           color="red"
           leftSection={<IconLogout size={16} />}
@@ -211,6 +216,41 @@ function DemoNotice() {
       <Text size="sm">
         You're exploring the <b>demo shop</b>: sample data, refreshed every day.{" "}
         <Anchor component={Link} to="/signup" fw={650} size="sm">Create your own free account →</Anchor>
+      </Text>
+    </Alert>
+  );
+}
+
+// Trial ending, plan ending, grace days or read-only: a short note above every page (none while a payment is being checked).
+function SubscriptionNotice() {
+  const { data: b } = useBilling();
+  const owner = useAuth((s) => s.user?.role === "OWNER");
+  const { pathname } = useLocation();
+  if (!b || b.pending_payment || pathname.startsWith("/app/billing")) return null;
+  const days = b.days_left ?? 0;
+  const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+  let color = "gold";
+  let text: string;
+  if (b.status === "EXPIRED") {
+    color = "red";
+    text = "Your Kraftly plan has ended, so the shop is read-only: you can see and export everything, but not add or change anything.";
+  } else if (b.status === "GRACE") {
+    color = "orange";
+    text = `Your Kraftly plan has ended. Everything keeps working for ${plural(b.grace_days + days)} more, then the shop becomes read-only.`;
+  } else if (b.status === "TRIAL" && days <= 7) {
+    text = days > 0 ? `Your free trial ends in ${plural(days)}.` : "Your free trial ends today.";
+  } else if (b.status === "ACTIVE" && days <= 7) {
+    text = days > 0 ? `Your ${b.plan?.name ?? ""} plan ends in ${plural(days)}.` : `Your ${b.plan?.name ?? ""} plan ends today.`;
+  } else return null;
+  return (
+    <Alert color={color} variant="light" radius="lg" mb="md" py={8}>
+      <Text size="sm">
+        {text}{" "}
+        {owner ? (
+          <Anchor component={Link} to="/app/billing" fw={650} size="sm">{b.status === "TRIAL" ? "Choose a plan →" : "Renew now →"}</Anchor>
+        ) : (
+          <>Please ask the shop owner to renew.</>
+        )}
       </Text>
     </Alert>
   );
@@ -338,6 +378,7 @@ export function AppLayout() {
       <AppShell.Main style={{ paddingBottom: isMobile ? 90 : undefined }}>
         <Box maw={1480} mx="auto">
           <DemoNotice />
+          <SubscriptionNotice />
           <Suspense fallback={<Stack><CardSkeleton h={60} /><CardSkeleton h={240} /></Stack>}>
             <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
               <Outlet />

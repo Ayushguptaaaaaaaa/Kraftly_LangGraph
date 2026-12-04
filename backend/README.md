@@ -52,6 +52,19 @@ The first start creates shop 1 from `SHOP_NAME` with the `SEED_*` logins. Script
 - Public demo: `DEMO_SHOP_ENABLED=true` adds "Try the live demo" to the landing page.
 - In the cloud set `SEED_DEFAULT_SHOP=false`: no shop with default logins is created.
 
+## Subscriptions
+
+- A new shop gets a free trial (`TRIAL_DAYS`, with the `TRIAL_PLAN` limits). Plans, prices and limits live in the
+  database (Basic and Pro are created on first start) and are edited on the Platform page → Plans.
+- The owner pays from **Plan & billing** by UPI (QR code and link built from `UPI_ID`, amount from the plan) or bank
+  transfer, then enters the 12-digit UTR. A platform admin checks it against the bank statement and approves or
+  rejects it on the Platform page → Payments. Approval extends the plan (after any days left) and emails the owner;
+  the PDF receipt (`KRF-<year>-00001`, "not a tax invoice") downloads from Plan & billing.
+- When a plan ends there are `GRACE_DAYS` of normal use, then the shop is read-only (402 `SUBSCRIPTION_EXPIRED` on
+  changes; viewing, exporting, signing in and paying still work).
+- Limits: staff logins, AI reports a month, AI chat answers a day. After the daily AI answers, chat still answers
+  from the shop's numbers without the AI write-up. `BILLING_ENABLED=false` turns all of this off.
+
 ## Production settings
 
 `APP_ENV=production` refuses to start with laptop defaults: a short or default `JWT_SECRET`, default seed passwords, the

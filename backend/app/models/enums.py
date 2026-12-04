@@ -12,6 +12,23 @@ class TokenPurpose(StrEnum):
     INVITE = "INVITE"
 
 
+class BillingPeriod(StrEnum):
+    MONTHLY = "MONTHLY"
+    YEARLY = "YEARLY"
+
+
+class PaymentMethod(StrEnum):
+    UPI = "UPI"
+    NETBANKING = "NETBANKING"
+    OTHER = "OTHER"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
 class Metal(StrEnum):
     GOLD = "GOLD"
     SILVER = "SILVER"

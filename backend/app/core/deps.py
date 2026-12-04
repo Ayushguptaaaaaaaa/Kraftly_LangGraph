@@ -41,6 +41,9 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if not shop or not shop.is_active:
         raise AppError("SHOP_DISABLED", "This shop's account is not active. Please contact support.", 403)
     request.state.shop = shop
+    from app.services import subscription_service
+
+    subscription_service.check_write_allowed(db, shop, request.method, request.url.path)
     return user
 
 

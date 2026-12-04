@@ -44,12 +44,14 @@ class ShopDetails:
 def create_shop(db: Session, name: str, users: list[NewUser], details: ShopDetails | None = None,
                 commit: bool = True) -> Shop:
     """Create a shop, its users and default settings in the caller's transaction."""
-    from app.services import settings_service
+    from app.services import settings_service, subscription_service
 
     d = details or ShopDetails()
     with system_scope():
         shop = Shop(name=name.strip(), is_active=True, gstin=d.gstin, email=d.email, phone=d.phone, address=d.address,
                     city=d.city, state=d.state, pincode=d.pincode, is_demo=d.is_demo)
+        if not d.is_demo:
+            subscription_service.start_trial(shop)
         db.add(shop)
         db.flush()
     with shop_scope(shop.id):
@@ -90,8 +92,10 @@ def all_shop_ids(db: Session) -> list[int]:
 
 def startup(db: Session) -> None:
     """Default shop on first start, new default settings for every shop, then clear jobs a restart killed."""
-    from app.services import demo_shop_service, job_service, settings_service
+    from app.services import demo_shop_service, job_service, settings_service, subscription_service
 
+    with system_scope():
+        subscription_service.ensure_plans(db)
     ensure_default_shop(db)
     demo_shop_service.ensure(db)
     for shop_id in all_shop_ids(db):

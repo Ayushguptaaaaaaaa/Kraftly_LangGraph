@@ -30,10 +30,38 @@ export interface PlatformShop {
   email: string | null; is_active: boolean; is_demo: boolean; created_at: string; users: number;
   last_login_at: string | null; designs: number; bills: number;
   owner: { name: string; email: string | null; verified: boolean } | null;
+  subscription: { status: SubStatus; ends_on: string | null; plan: string | null };
 }
 export interface PlatformShops {
   items: PlatformShop[];
-  stats: { shops: number; active: number; new_this_week: number; unverified: number };
+  stats: { shops: number; active: number; new_this_week: number; unverified: number; paying: number; payments_to_check: number };
+}
+
+// Plan & billing (subscriptions)
+export type SubStatus = "FREE" | "TRIAL" | "ACTIVE" | "GRACE" | "EXPIRED";
+export type BillingPeriod = "MONTHLY" | "YEARLY";
+export type PaymentMethod = "UPI" | "NETBANKING" | "OTHER";
+export type PaymentStatus = "PENDING" | "APPROVED" | "REJECTED";
+export interface Plan {
+  id: number; code: string; name: string; description: string | null; price_monthly: number; price_yearly: number;
+  max_staff: number; ai_reports_per_month: number; ai_chats_per_day: number; is_active: boolean; sort_order: number;
+}
+export interface Payment {
+  id: number; plan: { id: number; name: string }; period: BillingPeriod; amount: number; method: PaymentMethod;
+  reference: string; paid_on: string; status: PaymentStatus; review_note: string | null; receipt_number: string | null;
+  period_start: string | null; period_end: string | null; created_at: string; reviewed_at: string | null;
+}
+export interface PlatformPayment extends Payment { shop: { id: number; name: string; gstin: string | null; city: string | null } }
+export interface BillingUsage { staff: number; pending_invites: number; ai_reports_this_month: number; ai_chats_today: number }
+export interface BillingOverview {
+  status: SubStatus; read_only: boolean; ends_on: string | null; days_left: number | null; grace_days: number;
+  plan: Plan | null; limits_plan: Plan | null; usage: BillingUsage; plans: Plan[];
+  pending_payment: Payment | null; payments: Payment[]; can_pay: boolean;
+}
+export interface PayInfo {
+  plan: Plan; period: BillingPeriod; amount: number; note: string; upi_id: string | null; payee_name: string;
+  upi_uri: string | null; qr_svg: string | null;
+  bank: { account_name: string | null; account_number: string; ifsc: string | null; bank_name: string | null } | null;
 }
 export interface LoginResponse { access_token: string; token_type: string; expires_at: string; user: User }
 

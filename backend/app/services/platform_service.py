@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 from app.core.clock import now_utc
 from app.core.database import system_session
 from app.core.errors import AppError
-from app.models import Bill, Design, Shop, User
-from app.models.enums import Role
-from app.services import audit_service
+from app.models import Bill, Design, Payment, Shop, User
+from app.models.enums import PaymentStatus, Role
+from app.services import audit_service, subscription_service
 
 
 def shops(q: str | None = None) -> dict:
@@ -45,6 +45,7 @@ def shops(q: str | None = None) -> dict:
             "designs": n_designs or 0, "bills": n_bills or 0,
             "owner": {"name": owner.display_name, "email": owner.email,
                       "verified": owner.email is None or owner.email_verified_at is not None} if owner else None,
+            "subscription": subscription_service.subscription_summary(s, shop),
         } for shop, n_users, last_login, n_designs, n_bills, owner in rows]
         week_ago = now_utc() - timedelta(days=7)
         stats = {
@@ -54,6 +55,9 @@ def shops(q: str | None = None) -> dict:
             "new_this_week": s.query(func.count(Shop.id)).filter(Shop.created_at >= week_ago,
                                                                  Shop.is_demo.is_(False)).scalar() or 0,
             "unverified": sum(1 for i in items if i["owner"] and not i["owner"]["verified"]),
+            "paying": sum(1 for i in items if i["subscription"]["status"] == "ACTIVE"),
+            "payments_to_check": s.query(func.count(Payment.id)).filter(Payment.status == PaymentStatus.PENDING)
+            .scalar() or 0,
         }
     return {"items": items, "stats": stats}
 

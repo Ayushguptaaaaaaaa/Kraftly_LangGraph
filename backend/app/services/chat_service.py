@@ -64,10 +64,13 @@ def post_message(db: Session, user: User, session_id: int, text: str) -> dict:
     am = ChatMessage(session_id=s.id, role=ChatRole.ASSISTANT, content="", status=MessageStatus.PENDING,
                      job_id=job.id, payload={})
     db.add_all([um, am])
+    from app.services import subscription_service
+
+    use_ai = subscription_service.ai_chat_allowed(db)
     db.commit()
     history = [f"{m.role.value.lower()}: {m.content[:400]}" for m in s.messages
                if m.status == MessageStatus.COMPLETE and m.id != um.id][-6:]
-    job_service.run_in_background(_answer, job.id, am.id, user.id, user.role.value, text, history,
+    job_service.run_in_background(_answer, job.id, am.id, user.id, user.role.value, text, history, use_ai,
                                   name=f"chat-{am.id}")
     return {"user_message": message_out(um), "assistant_message": message_out(am), "job_id": job.id}
 
@@ -122,11 +125,12 @@ def shop_snapshot(db: Session) -> dict:
     }
 
 
-def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, history: list[str]) -> None:
+def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, history: list[str],
+            use_ai: bool = True) -> None:
     """Never waits for the insights report (no shared AI lock).
     1. Common questions -> instant answer from exact data (well under a second).
     2. Everything else -> fast chat model with the snapshot in the prompt (usually one LLM call).
-    3. AI busy / over quota -> instant answer or a quick summary instead of an error."""
+    3. AI busy / over quota / the plan's daily AI answers used up -> instant answer or a quick summary."""
     import time
 
     from app.ai import instant_answers
@@ -143,6 +147,9 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
         if quick is not None:
             ans, model = quick, "instant"
             job_service.update_step(job_id, "answer", "DONE", model_used="instant")
+        elif not use_ai:
+            ans, model = instant_answers.answer(question, snap, strict=False), "rule-based · daily AI answers used up"
+            job_service.update_step(job_id, "answer", "DONE", model_used="rule-based")
         else:
             model_manager.count("chat")
             outs, model = _ai_answer(job_id, role, question, history, snap)
@@ -193,6 +200,7 @@ def _save_answer(job_id: str, msg_id: int, ans, model: str, t0: float) -> None:
         m.payload = {"table": ans.table.model_dump() if ans.table else None,
                      "chart": ans.chart.model_dump() if ans.chart else None,
                      "follow_up_questions": ans.follow_up_questions[:3], "model_used": model,
+                     "ai": not (model == "instant" or model.startswith("rule-based")),   # counts toward the plan
                      "seconds": round(time.time() - t0, 1)}
         m.status = MessageStatus.COMPLETE
         db.commit()

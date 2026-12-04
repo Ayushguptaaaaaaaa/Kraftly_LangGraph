@@ -10,7 +10,7 @@ import type { Settings } from "../../api/types";
 import { PageHeader, SectionCard } from "../../components/ui";
 import { celebrate } from "../../lib/confetti";
 import { useAuth } from "../../stores";
-import { AccountCard, TeamCard } from "./AccountCards";
+import { AccountCard, PlanSummaryCard, TeamCard } from "./AccountCards";
 
 function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
   return <Box w={10} h={10} style={{ borderRadius: "50%", background: ok ? "#2f9e44" : warn ? "#f08c00" : "#e03131" }} />;
@@ -93,6 +93,7 @@ export default function SettingsPage() {
           <Grid.Col span={{ base: 12, md: 6 }}>
             <Stack>
               <AccountCard />
+              <PlanSummaryCard />
               <TeamCard />
               <SectionCard title="AI status" icon={<IconRobot size={18} />}>
                 {ai ? (

@@ -60,6 +60,21 @@ class Settings(BaseSettings):
     RESET_TOKEN_MINUTES: int = 60        # password reset links
     AUTH_RATE_LIMIT_PER_MINUTE: int = 10  # login / sign-up / reset attempts per client address
 
+    # --- subscriptions: plans, free trial, manual UPI / net-banking payments approved by a platform admin
+    BILLING_ENABLED: bool = True         # false = every shop is free and unlimited (a private installation)
+    TRIAL_DAYS: int = 14
+    TRIAL_PLAN: str = "pro"              # the plan whose limits apply during the trial
+    GRACE_DAYS: int = 3                  # after the paid period ends, days before the shop turns read-only
+    UPI_ID: str = ""                     # where subscription payments go, e.g. yourname@okhdfcbank
+    UPI_PAYEE_NAME: str = "Kraftly"
+    BANK_ACCOUNT_NAME: str = ""          # optional, for net banking / NEFT
+    BANK_ACCOUNT_NUMBER: str = ""
+    BANK_IFSC: str = ""
+    BANK_NAME: str = ""
+    BILLING_SELLER_NAME: str = "Kraftly"     # on payment receipts
+    BILLING_SELLER_ADDRESS: str = ""
+    BILLING_SELLER_GSTIN: str = ""       # only if you are GST-registered (receipts are not tax invoices)
+
     PHOTO_DIR: str = "./data/photos"
     MAX_PHOTO_MB: int = 3
 
@@ -160,6 +175,8 @@ class Settings(BaseSettings):
             problems.append("EMAIL_BACKEND must be acs (console only prints emails to the log)")
         elif not (self.EMAIL_FROM and self.ACS_CONNECTION_STRING.get_secret_value()):
             problems.append("EMAIL_FROM and ACS_CONNECTION_STRING are needed for EMAIL_BACKEND=acs")
+        if self.BILLING_ENABLED and not self.UPI_ID:
+            problems.append("UPI_ID is needed to take subscription payments (or BILLING_ENABLED=false)")
         if not self.APP_BASE_URL.startswith("https://"):
             problems.append("APP_BASE_URL must be your public https:// address (used in email links)")
         if "kraftly:kraftly@" in self.DATABASE_URL:

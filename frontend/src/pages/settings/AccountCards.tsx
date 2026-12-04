@@ -3,14 +3,15 @@ import { ActionIcon, Alert, Anchor, Badge, Box, Button, Divider, Group, Password
 import { useForm } from "@mantine/form";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { IconLogout, IconMail, IconUserCircle, IconUsers, IconX } from "@tabler/icons-react";
+import { IconCreditCard, IconLogout, IconMail, IconUserCircle, IconUsers, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useChangePassword, useInvite, useRevokeInvite, useSetMemberActive, useTeam } from "../../api/accounts";
+import { STATUS_LABEL, useBilling } from "../../api/billing";
 import { api, ApiError, errorMessage } from "../../api/client";
 import type { Ok } from "../../api/types";
 import { SectionCard } from "../../components/ui";
-import { formatRelative } from "../../lib/format";
+import { formatDate, formatRelative } from "../../lib/format";
 import { useAuth } from "../../stores";
 
 // Modals render outside the data provider, so the forms get their action from the card that opens them.
@@ -190,6 +191,25 @@ export function TeamCard() {
           </>
         )}
       </Stack>
+    </SectionCard>
+  );
+}
+
+export function PlanSummaryCard() {
+  const { data: b } = useBilling();
+  if (!b || b.status === "FREE") return null;
+  const st = STATUS_LABEL[b.status];
+  const name = b.plan?.name ?? (b.status === "TRIAL" ? `${b.limits_plan?.name ?? ""} trial` : "No plan");
+  return (
+    <SectionCard title="Plan & billing" icon={<IconCreditCard size={18} />}
+      actions={<Button size="xs" variant="light" component={Link} to="/app/billing">Open</Button>}>
+      <Group justify="space-between" wrap="nowrap">
+        <Box>
+          <Text fw={600}>{name}</Text>
+          <Text size="sm" c="dimmed">{b.ends_on ? `${b.status === "TRIAL" ? "Trial ends" : "Paid until"} ${formatDate(b.ends_on)}` : ""}</Text>
+        </Box>
+        <Badge color={st.color} variant="light">{st.label}</Badge>
+      </Group>
     </SectionCard>
   );
 }

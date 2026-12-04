@@ -24,6 +24,9 @@ def start_run(db: Session, user: User, period_type: str, anchor: date | None) ->
                                  Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING])).first())
     if busy:
         raise AppError("AI_BUSY", "Insights are already being generated.", 409, {"job_id": busy.id})
+    from app.services import subscription_service
+
+    subscription_service.check_report_limit(db)
     p = period_service.resolve(db, period_type, anchor)
     job = job_service.create(db, JobType.INSIGHTS_RUN, user.id, STEPS)
     run = InsightRun(job_id=job.id, period_type=p.period_type.upper(), period_start=p.start, period_end=p.end,

@@ -22,6 +22,7 @@ const PlanDetailPage = lazy(() => import("./pages/plans/PlanDetailPage"));
 const ReportsPage = lazy(() => import("./pages/reports/ReportsPage"));
 const SettingsPage = lazy(() => import("./pages/settings/SettingsPage"));
 const PlatformPage = lazy(() => import("./pages/platform/PlatformPage"));
+const BillingPage = lazy(() => import("./pages/billing/BillingPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -83,6 +84,7 @@ export default function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="platform" element={<PlatformPage />} />
+        <Route path="billing" element={<BillingPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

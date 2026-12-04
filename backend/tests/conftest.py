@@ -109,6 +109,9 @@ class Api:
     def patch(self, url, json=None):
         return self.c.patch("/api/v1" + url, json=json, headers=self.h)
 
+    def put(self, url, json=None):
+        return self.c.put("/api/v1" + url, json=json, headers=self.h)
+
     def delete(self, url):
         return self.c.delete("/api/v1" + url, headers=self.h)
 

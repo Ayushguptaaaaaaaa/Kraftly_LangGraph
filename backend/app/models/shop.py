@@ -1,7 +1,9 @@
 """A shop (tenant): one jewellery business. Every other table's rows belong to exactly one shop."""
 from __future__ import annotations
 
-from sqlalchemy import Boolean, String, false
+from datetime import date, datetime
+
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -23,3 +25,7 @@ class Shop(TimestampMixin, Base):
     state: Mapped[str | None] = mapped_column(String(60), nullable=True)
     pincode: Mapped[str | None] = mapped_column(String(6), nullable=True)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # subscription (app/services/subscription_service.py)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id"), nullable=True)
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_until: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -17,8 +17,8 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | M1 | PostgreSQL, Alembic migrations, configuration hardening | ✅ |
 | M2 | Multi-tenancy: one database, every row belongs to a shop; Postgres row-level security | ✅ |
 | M3 | Accounts: self-serve sign-up with GSTIN, email verification, password reset, staff invites, super-admin, public demo shop | ✅ |
-| M4 | Subscriptions: plans and limits, manual UPI / net-banking payment with UTR approval, receipts | ⏳ |
-| M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check, per-shop AI quotas | ⏳ |
+| M4 | Subscriptions: plans and limits, manual UPI / net-banking payment with UTR approval, receipts | ✅ |
+| M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check | ⏳ |
 | M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ⏳ |
 | M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ⏳ |
 | M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ⏳ |
@@ -57,7 +57,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **Staff invites** (Settings → Team): the owner invites by email; staff choose a password and sign in with the
   Admin login. The owner can switch staff off (signed out at once) and cancel invites.
 - **Platform admin** (`scripts/make_platform_admin.py <email>`): a Platform page with every shop, its GSTIN,
-  owner, usage and last sign-in, and suspend / re-activate. M4 adds payment approval here.
+  owner, usage and last sign-in, and suspend / re-activate.
 - **Public demo shop** (`DEMO_SHOP_ENABLED`): "Try the live demo" on the landing page, no sign-up. Sample data,
   refilled every 24 h. Account and destructive actions are switched off there.
 - **Email**: printed to the log in development; Azure Communication Services in production (`EMAIL_BACKEND=acs`).
@@ -65,6 +65,22 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **Rate limits**: 10 login / sign-up / reset attempts per minute per address (in-process, one replica).
 - Production refuses to start with `EMAIL_BACKEND=console`, a non-https `APP_BASE_URL`, or default seed passwords
   (unless `SEED_DEFAULT_SHOP=false`).
+
+### M4 · Subscriptions ✅
+- **Plans** in the database (Basic ₹299 / ₹2,990, Pro ₹599 / ₹5,990 as starting values), each with limits: staff
+  logins, AI reports a month, AI chat answers a day. Edited on the Platform page → Plans.
+- **Free trial** for every new shop (14 days, Pro limits). Shops from before M4 start their trial at the upgrade.
+- **Paying** (Plan & billing, owner only): pick a plan and monthly / yearly; pay by UPI (QR code and `upi://` link,
+  amount filled in from the database) or bank transfer; enter the reference (UTR: 12 digits). One payment waits at a
+  time; a reference can only be used once across all shops.
+- **Approval** (Platform → Payments): the admin checks the reference on the bank statement and approves (plan
+  extended after any days left, receipt `KRF-<year>-00001`, email to the owner) or rejects with a reason. Every
+  decision is in the audit log. The admin can also set a shop's plan or trial by hand.
+- **After a plan ends**: 3 grace days, then **read-only**: viewing, exports, sign-in and paying still work; every
+  other change gets 402 `SUBSCRIPTION_EXPIRED`. A banner tells the shop (staff are asked to tell the owner).
+- **Limits**: inviting staff past the limit and AI reports past the month's limit get 402 `PLAN_LIMIT`. Past the
+  daily AI chat limit, chat still answers from the shop's numbers without the AI write-up.
+- The demo shop is free with Basic limits; `BILLING_ENABLED=false` makes every shop free.
 
 ## Decisions
 
@@ -88,4 +104,8 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **Terms and privacy pages** are not linked from sign-up yet (M7 adds them).
 - **Login role choice** (Owner / Admin cards) is kept as it is; M8 may simplify it to one sign-in.
 - **Cold start**: scale-to-zero means the first request after idle takes about 15–30 s.
-- **Prices and limits** for each plan are needed before M4.
+- **Plan prices, limits and trial length** are starting values; set the real ones on the Platform page → Plans.
+- **Payments are checked by hand**: approve only after the reference shows on the bank statement. Razorpay later.
+- **GST on subscriptions**: receipts say "not a tax invoice". Once GST-registered, set `BILLING_SELLER_GSTIN`
+  and issue proper tax invoices (a later change).
+- **No reminder emails** before a plan ends yet (needs a scheduler, M7); the in-app banner shows from 7 days before.

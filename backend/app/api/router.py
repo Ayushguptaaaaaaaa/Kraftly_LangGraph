@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     ai_routes,
     auth,
+    billing,
     categories,
     designs,
     health,
@@ -19,6 +20,7 @@ api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(auth.team_router)
 api_router.include_router(platform.router)
+api_router.include_router(billing.router)
 api_router.include_router(categories.router)
 api_router.include_router(designs.router)
 api_router.include_router(stock.router)
