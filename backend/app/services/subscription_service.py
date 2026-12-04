@@ -192,8 +192,11 @@ def check_report_limit(db: Session) -> None:
 
 def ai_chat_allowed(db: Session) -> bool:
     """Over the daily AI chat allowance the assistant still answers, from exact shop data without the AI."""
-    _, st = current_state(db)
-    return usage(db)["ai_chats_today"] < st.limit("ai_chats_per_day")
+    shop, st = current_state(db)
+    allowed = st.limit("ai_chats_per_day")
+    if shop.is_demo:            # visitors share the AI quota (Gemini's free tier): a smaller allowance per demo shop
+        allowed = min(allowed, get_settings().DEMO_AI_CHATS_PER_DAY)
+    return usage(db)["ai_chats_today"] < allowed
 
 
 # ---------------------------------------------------------------- billing page

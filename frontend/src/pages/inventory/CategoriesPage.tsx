@@ -9,6 +9,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../../api/client";
 import { useCategories, useDeleteCategory } from "../../api/hooks";
 import type { CategoryCard as Cat } from "../../api/types";
+import { GroupRail } from "../../components/GroupRail";
 import { CategoryIcon, EmptyBox, ErrorState, Money, PageHeader } from "../../components/ui";
 import { QUICK_CATEGORIES, STATUS_META } from "../../lib/constants";
 import { formatNumber } from "../../lib/format";
@@ -108,6 +109,7 @@ export default function CategoriesPage() {
   const [params, setParams] = useSearchParams();
   const statusParam = params.get("status");
   const [mode, setMode] = useState<"categories" | "all">(statusParam ? "all" : "categories");
+  const [railCat, setRailCat] = useState("all");
   const [addOpen, { open: openAdd, close: closeAdd }] = useDisclosure(false);
   const [importOpen, { open: openImport, close: closeImport }] = useDisclosure(false);
   const [initial, setInitial] = useState<{ name?: string; icon?: string } | undefined>();
@@ -204,7 +206,25 @@ export default function CategoriesPage() {
       )}
 
       {cats.length > 0 && mode === "all" && (
-        <DesignsView base={{}} showCategory initialStatus={statusParam ? statusParam.split(",") : undefined} />
+        <GroupRail
+          title="Categories"
+          value={railCat}
+          onChange={setRailCat}
+          items={[
+            { value: "all", label: "All designs", count: totals.d },
+            ...cats.map((c) => ({
+              value: String(c.id), label: c.name, count: c.design_count, alert: c.out_of_stock_count,
+              icon: <CategoryIcon icon={c.icon} size={16} />,
+            })),
+          ]}
+        >
+          <DesignsView
+            base={railCat === "all" ? {} : { category_id: Number(railCat) }}
+            showCategory={railCat === "all"}
+            compact
+            initialStatus={statusParam ? statusParam.split(",") : undefined}
+          />
+        </GroupRail>
       )}
 
       <AddCategoryModal

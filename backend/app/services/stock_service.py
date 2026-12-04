@@ -212,6 +212,22 @@ def list_movements(db: Session, *, design_id=None, label=None, category_id=None,
                    dealer_id=None, sort_by: str | None = None, sort_dir: str | None = None) -> dict:
     q = db.query(StockMovement).options(joinedload(StockMovement.design), joinedload(StockMovement.creator),
                                         joinedload(StockMovement.bill), joinedload(StockMovement.dealer))
+    args = dict(design_id=design_id, label=label, category_id=category_id, date_from=date_from, date_to=date_to,
+                include_void=include_void, created_by=created_by, dealer_id=dealer_id, customer_id=customer_id)
+    q = _movement_filters(db, q, types=types, **args)
+    # how many entries of each type match the other filters (the type list beside History shows them)
+    counts = {t.value if hasattr(t, "value") else str(t): n for t, n in _movement_filters(
+        db, db.query(StockMovement.type, func.count(StockMovement.id)), **args).group_by(StockMovement.type)}
+    total = q.count()
+    page_size = max(1, min(int(page_size), 200))
+    page = max(1, int(page))
+    rows = (q.order_by(*_history_order(q, sort_by, sort_dir)).offset((page - 1) * page_size).limit(page_size).all())
+    return {"items": [movement_out(m) for m in rows], "total": total, "page": page, "page_size": page_size,
+            "counts": counts}
+
+
+def _movement_filters(db: Session, q, *, design_id=None, label=None, category_id=None, types=None, date_from=None,
+                      date_to=None, include_void=True, created_by=None, dealer_id=None, customer_id=None):
     if design_id:
         q = q.filter(StockMovement.design_id == design_id)
     if label:
@@ -234,11 +250,7 @@ def list_movements(db: Session, *, design_id=None, label=None, category_id=None,
         from app.models import Bill
 
         q = q.filter(StockMovement.bill_id.in_(db.query(Bill.id).filter(Bill.customer_id == customer_id)))
-    total = q.count()
-    page_size = max(1, min(int(page_size), 200))
-    page = max(1, int(page))
-    rows = (q.order_by(*_history_order(q, sort_by, sort_dir)).offset((page - 1) * page_size).limit(page_size).all())
-    return {"items": [movement_out(m) for m in rows], "total": total, "page": page, "page_size": page_size}
+    return q
 
 
 def _history_order(q, sort_by: str | None, sort_dir: str | None):

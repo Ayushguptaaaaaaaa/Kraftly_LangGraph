@@ -1,4 +1,4 @@
-import { Anchor, Badge, Box, Button, Grid, Group, MultiSelect, Paper, SegmentedControl, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Tooltip } from "@mantine/core";
+import { Anchor, Badge, Box, Button, Grid, Group, Paper, SegmentedControl, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconArrowBackUp, IconDownload, IconHistory, IconListDetails, IconPlusMinus, IconSearch } from "@tabler/icons-react";
@@ -9,6 +9,7 @@ import { download, errorMessage } from "../../api/client";
 import { useCategories, useMovements, usePeriodParams, usePeriodStock, useStockToday, useVoidMovement } from "../../api/hooks";
 import type { Movement, PeriodRow } from "../../api/types";
 import { CustomDates, FilterBar, PeriodNote, useListRange } from "../../components/FilterBar";
+import { GroupRail } from "../../components/GroupRail";
 import { Explorer } from "../../components/Explorer";
 import { QuickEntryPanel } from "../../components/stock";
 import { useFacets } from "../../api/sales";
@@ -134,7 +135,6 @@ function HistoryTab() {
       <FilterBar
         main={<>
           <TextInput leftSection={<IconSearch size={16} />} placeholder="Label" value={label} onChange={(e) => setLabel(e.currentTarget.value)} w={160} />
-          <MultiSelect data={TYPE_OPTS} value={types} onChange={setTypes} placeholder={types.length ? undefined : "Type"} clearable w={260} />
           <CustomDates value={custom} onChange={setCustom} />
         </>}
         more={<>
@@ -148,6 +148,21 @@ function HistoryTab() {
       />
       <PeriodNote label={range.label} custom={!!custom} />
       {isError && <ErrorState onRetry={() => refetch()} />}
+      <GroupRail
+        title="Entries"
+        value={types[0] ?? "all"}
+        onChange={(v) => setTypes(v === "all" ? [] : [v])}
+        width={210}
+        items={[
+          { value: "all", label: "All entries", count: Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0) },
+          ...TYPE_OPTS
+            .filter((t) => (data?.counts?.[t.value] ?? 0) > 0 || types.includes(t.value))
+            .map((t) => {
+              const Icon = MOVEMENT_META[t.value as keyof typeof MOVEMENT_META].icon;
+              return { value: t.value, label: t.label, count: data?.counts?.[t.value] ?? 0, icon: <Icon size={16} /> };
+            }),
+        ]}
+      >
       <Box className="soft-card" style={{ borderRadius: 12, overflow: "hidden" }}>
         <DataTable<Movement>
           minHeight={200}
@@ -163,10 +178,10 @@ function HistoryTab() {
           columns={[
             { accessor: "occurred_on", title: "Date", sortable: true, render: (m) => <Text size="sm">{formatDayWord(m.occurred_on)}</Text> },
             {
-              accessor: "type", title: "Type", sortable: true,
+              accessor: "type", title: "Type", sortable: true, width: 130,
               render: (m) => {
                 const meta = MOVEMENT_META[m.type];
-                return <Badge color={meta.color} variant="light" leftSection={<meta.icon size={12} />}>{meta.label}</Badge>;
+                return <Badge color={meta.color} variant="light" tt="none" style={{ flexShrink: 0, overflow: "visible" }} styles={{ label: { overflow: "visible" } }} leftSection={<meta.icon size={12} />}>{meta.short}</Badge>;
               },
             },
             {
@@ -202,6 +217,7 @@ function HistoryTab() {
           noRecordsText="No entries"
         />
       </Box>
+      </GroupRail>
     </Stack>
   );
 }

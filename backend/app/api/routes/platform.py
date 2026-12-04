@@ -86,6 +86,6 @@ def set_subscription(shop_id: int, body: SubscriptionIn, db: Session = Depends(g
 @router.post("/demo/reload", status_code=202)
 def reload_demo(_: User = PlatformAdmin):
     if not get_settings().DEMO_SHOP_ENABLED:
-        raise AppError("NOT_FOUND", "The demo shop is switched off (DEMO_SHOP_ENABLED).", 404)
-    demo_shop_service.reload_in_background(force=True)
-    return {"ok": True, "message": "The demo shop is being refilled with fresh demo data."}
+        raise AppError("NOT_FOUND", "The demo is switched off (DEMO_SHOP_ENABLED).", 404)
+    demo_shop_service.rebuild()
+    return {"ok": True, "message": "Fresh demo shops are being prepared. Demo shops visitors have open stay as they are."}

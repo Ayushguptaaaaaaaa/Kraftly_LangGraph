@@ -79,3 +79,47 @@ export function useSetSubscription() {
     },
   });
 }
+
+// ---- online checkout (the live demo's gateway today; Razorpay / PayPal plug in behind the same API)
+export type CheckoutMethodCode = "upi" | "card" | "netbanking" | "razorpay" | "paypal";
+export interface CheckoutMethods {
+  gateway: string | null;
+  demo: boolean;
+  methods: { code: CheckoutMethodCode; label: string; hint: string }[];
+  banks: Record<string, string>;
+}
+export interface CheckoutOrder {
+  order_id: string;
+  reference: string;
+  plan: Plan;
+  period: BillingPeriod;
+  amount: string;
+  email: string;
+  method: CheckoutMethodCode;
+  expires_at: string;
+  gateway: string;
+  instructions: { payee: string; upi_id?: string; upi_uri?: string; qr_svg?: string };
+}
+
+export function useCheckoutMethods(enabled: boolean) {
+  return useQuery({
+    queryKey: ["checkoutMethods"],
+    queryFn: () => api<CheckoutMethods>("/billing/checkout/methods"),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useStartCheckout() {
+  return useMutation({
+    mutationFn: (b: { plan_id: number; period: BillingPeriod; email: string; method: CheckoutMethodCode }) =>
+      api<CheckoutOrder>("/billing/checkout", { method: "POST", body: b }),
+  });
+}
+
+export function usePayCheckout() {
+  return useMutation({
+    mutationFn: (b: { order_id: string; details: Record<string, string> }) =>
+      api<{ ok: boolean }>("/billing/checkout/pay", { method: "POST", body: b }),
+  });
+}

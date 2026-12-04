@@ -17,11 +17,12 @@ import type { BillingOverview, BillingPeriod, Payment, PaymentMethod, Plan } fro
 import { CardSkeleton, ErrorState, PageHeader, SectionCard } from "../../components/ui";
 import { formatDate, formatINR } from "../../lib/format";
 import { useAuth } from "../../stores";
+import { CheckoutPanel } from "./CheckoutPanel";
 
 function statusLine(b: BillingOverview): string {
   const days = b.days_left ?? 0;
   switch (b.status) {
-    case "FREE": return "Everything is included.";
+    case "FREE": return b.limits_plan ? `Demo shop with ${b.limits_plan.name} features. Choose a plan below to try the checkout.` : "Everything is included.";
     case "TRIAL": return `Free trial with ${b.limits_plan?.name ?? ""} features: ${days} day${days === 1 ? "" : "s"} left (until ${formatDate(b.ends_on)}).`;
     case "ACTIVE": return `${b.plan?.name} plan, paid until ${formatDate(b.ends_on)} (${days} day${days === 1 ? "" : "s"} left).`;
     case "GRACE": return `Your plan ended on ${formatDate(b.ends_on)}. Everything still works for ${b.grace_days + days} more day${b.grace_days + days === 1 ? "" : "s"}; then the shop becomes read-only until you pay.`;
@@ -237,10 +238,12 @@ export default function BillingPage() {
   if (isLoading) return <Stack><CardSkeleton h={60} /><CardSkeleton h={200} /></Stack>;
   if (error || !b) return <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />;
 
-  const st = STATUS_LABEL[b.status];
+  const st = demo ? { label: "Demo", color: "orange" } : STATUS_LABEL[b.status];
   const limits = b.limits_plan;
   const lastRejected = b.payments.find((p) => p.status !== "PENDING");
-  const canChoose = owner && !demo && b.can_pay && !b.pending_payment;
+  // the live demo pays through the demo gateway (every step works, the last one is refused); real shops send a UTR
+  const canChoose = owner && !b.pending_payment && (demo || b.can_pay);
+  const chosenPlan = b.plans.find((p) => p.id === chosen) ?? null;
 
   return (
     <>
@@ -275,7 +278,7 @@ export default function BillingPage() {
           </Alert>
         )}
 
-        {b.status !== "FREE" && b.plans.length > 0 && (
+        {(b.status !== "FREE" || demo) && b.plans.length > 0 && (
           <>
             <Group justify="space-between">
               <Text fw={650}>{b.status === "ACTIVE" ? "Renew or change plan" : "Choose a plan"}</Text>
@@ -292,8 +295,13 @@ export default function BillingPage() {
             {owner && !demo && !b.can_pay && (
               <Text size="sm" c="dimmed">Online payment isn't set up yet. Please contact Kraftly to renew.</Text>
             )}
-            {demo && <Text size="sm" c="dimmed">This is the demo shop. Plans are for your own shop.</Text>}
-            {canChoose && chosen !== null && <PayPanel planId={chosen} period={period} onSent={() => setChosen(null)} />}
+            {demo && chosen === null && (
+              <Text size="sm" c="dimmed">Choose a plan to try the checkout: UPI, cards, net banking, Razorpay or PayPal. It's a demo, so no money is taken.</Text>
+            )}
+            {canChoose && chosenPlan && demo && (
+              <CheckoutPanel key={`${chosenPlan.id}-${period}`} plan={chosenPlan} period={period} onClose={() => setChosen(null)} />
+            )}
+            {canChoose && chosen !== null && !demo && <PayPanel planId={chosen} period={period} onSent={() => setChosen(null)} />}
             <Text size="xs" c="dimmed">
               Paying early adds the time after your current plan ends. You get a payment receipt by email once we confirm.
             </Text>

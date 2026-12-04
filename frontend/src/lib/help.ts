@@ -7,7 +7,7 @@ const PAGES: { match: (path: string) => boolean; title: string; tips: string[] }
     match: (p) => p === "/app" || p === "/app/",
     title: "Dashboard",
     tips: [
-      "The numbers are for the period at the top (today, a month or a quarter). Change it there and every page follows.",
+      "The numbers are for the period at the top (today, a month, a quarter or the financial year). Change it there and every page follows.",
       "Click a card (sales, profit, needs attention) to open the report behind it.",
       "Finish the setup steps once: shop details, categories, designs, a dealer, your first bill.",
     ],
@@ -85,7 +85,7 @@ const PAGES: { match: (path: string) => boolean; title: string; tips: string[] }
 ];
 
 export const FAQ: HelpTopic[] = [
-  { q: "How do I change the period?", a: "Use the Day / Month / Quarter picker at the top of the page. Every page that shows numbers uses it, so you set it once." },
+  { q: "How do I change the period?", a: "Use the Day / Month / Quarter / Year picker at the top of the page (Year is the financial year, April to March). Every page that shows numbers uses it, so you set it once." },
   { q: "How do I make a bill?", a: "Press the New bill button on Sales (or the round button at the bottom on a phone). Type the labels, check the prices and save. The PDF is ready at once." },
   { q: "I entered something wrong. How do I fix it?", a: "Stock entries can be undone from Stock → History or the design's page. A wrong bill can be cancelled from its page. Nothing is deleted, so your records stay complete." },
   { q: "Where is a customer's or dealer's statement?", a: "Open Parties and click the name. The statement covers the period at the top; Excel downloads it." },

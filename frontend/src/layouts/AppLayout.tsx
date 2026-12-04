@@ -229,8 +229,10 @@ function DemoNotice() {
   return (
     <Alert color="gold" variant="light" radius="lg" mb="md" py={8}>
       <Text size="sm">
-        You're exploring the <b>demo shop</b>: sample data, refreshed every day.{" "}
-        <Anchor component={Link} to="/signup" fw={650} size="sm">Create your own free account →</Anchor>
+        This is <b>your private demo shop</b> for 24 hours: try anything, nobody else sees it.{" "}
+        <Anchor component={Link} to="/app/billing" fw={650} size="sm">See the plans and checkout</Anchor>
+        {" · "}
+        <Anchor component={Link} to="/signup" fw={650} size="sm">Create a real account →</Anchor>
       </Text>
     </Alert>
   );

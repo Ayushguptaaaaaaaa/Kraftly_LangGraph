@@ -275,7 +275,7 @@ def instant_insights(db: Session, ctx: dict) -> list[dict]:
             up = pct > 0
             items.append({"id": "sales_change", "severity": "success" if up else "warning",
                           "icon": "trending-up" if up else "trending-down",
-                          "title": f"Sales {'up' if up else 'down'} {abs(pct):.0f}% vs { {'day': 'yesterday', 'month': 'last month', 'quarter': 'last quarter'}.get(ctx['p'].period_type, 'last period') }",
+                          "title": f"Sales {'up' if up else 'down'} {abs(pct):.0f}% vs { {'day': 'yesterday', 'month': 'last month', 'quarter': 'last quarter', 'year': 'last year'}.get(ctx['p'].period_type, 'last period') }",
                           "detail": f"{costing_service.format_inr_compact(ctx['cur_v'])} so far vs {costing_service.format_inr_compact(ctx['prev_v'])} in the same days before",
                           "action": {"label": "Reports", "route": "/app/reports?tab=sales"}})
     week = metrics_service.sales_by_design(db, _today() - timedelta(days=6), _today())

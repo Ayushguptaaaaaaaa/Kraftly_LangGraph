@@ -30,7 +30,7 @@ class InsightsContext:
 
 
 class InsightsState(TypedDict, total=False):
-    period_type: str                                       # day | month | quarter
+    period_type: str                                       # day | month | quarter | year
     anchor: str                                            # a date inside the period (YYYY-MM-DD)
     pack: dict[str, Any]                                   # exact facts computed by code
     knowledge: dict[str, str]                              # retrieved knowledge (RAG) per specialist

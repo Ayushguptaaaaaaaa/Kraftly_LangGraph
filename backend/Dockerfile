@@ -34,6 +34,7 @@ COPY --chown=kraftly:kraftly app ./app
 COPY --chown=kraftly:kraftly migrations ./migrations
 COPY --chown=kraftly:kraftly knowledge ./knowledge
 COPY --chown=kraftly:kraftly scripts ./scripts
+COPY --chown=kraftly:kraftly demo ./demo
 USER kraftly
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

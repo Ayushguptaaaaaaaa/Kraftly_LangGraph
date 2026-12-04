@@ -65,7 +65,7 @@ export function useAlerts(status?: string) {
 export function usePeriodOptions() {
   return useQuery({
     queryKey: ["periodOptions"],
-    queryFn: () => api<{ days: PeriodOption[]; months: PeriodOption[]; quarters: PeriodOption[] }>("/periods/options"),
+    queryFn: () => api<{ days: PeriodOption[]; months: PeriodOption[]; quarters: PeriodOption[]; years?: PeriodOption[] }>("/periods/options"),
     staleTime: 10 * 60_000,
   });
 }

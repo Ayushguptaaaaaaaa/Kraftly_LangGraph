@@ -3,6 +3,11 @@
 
 # --- web / data
 fastapi>=0.115
+# OpenTelemetry 1.46 made get_logger() keyword-only; FastAPI 0.165 still calls it positionally (TypeError on
+# every request). Remove these pins once FastAPI supports 1.46.
+opentelemetry-api>=1.44,<1.46
+opentelemetry-sdk>=1.44,<1.46
+opentelemetry-exporter-otlp-proto-grpc>=1.44,<1.46
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0,<3
 psycopg[binary]>=3.2,<4   # PostgreSQL driver

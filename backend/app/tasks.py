@@ -9,6 +9,7 @@ same day sends nothing twice.
 1. Plan reminders to shop owners: 7, 3 and 1 day(s) before the trial or paid period ends, when the grace days
    start, and once when the shop turns read-only. Each goes out once per period (table shop_notices).
 2. Checkpoint clean-up: LangGraph checkpoints of insights runs that are no longer running.
+3. Demo clean-up: visitors' demo shops older than DEMO_SANDBOX_HOURS are deleted.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ BEFORE_END = [(1, "ends_1d"), (3, "ends_3d"), (7, "ends_7d")]
 class Summary:
     reminders: dict[str, int] = field(default_factory=dict)
     checkpoints_removed: int = 0
+    demo_shops_removed: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -143,6 +145,15 @@ def prune_checkpoints(dry_run: bool = False) -> int:
     return len(stale)
 
 
+def demo_upkeep(dry_run: bool = False) -> int:
+    """Delete visitors' demo shops whose time is up (the web app refills the pool when it next starts)."""
+    from app.services import demo_shop_service
+
+    if dry_run or not demo_shop_service.enabled():
+        return 0
+    return demo_shop_service.cleanup()
+
+
 def daily(dry_run: bool = False) -> Summary:
     from app.core.config import get_settings
     from app.core.database import get_engine, migrate
@@ -151,13 +162,16 @@ def daily(dry_run: bool = False) -> Summary:
     if get_settings().DB_MIGRATE_ON_START:
         migrate()
     out = Summary()
-    for name, step in (("reminders", send_plan_reminders), ("checkpoints", prune_checkpoints)):
+    for name, step in (("reminders", send_plan_reminders), ("checkpoints", prune_checkpoints),
+                       ("demo", demo_upkeep)):
         try:
             result = step(dry_run)
             if name == "reminders":
                 out.reminders = result
-            else:
+            elif name == "checkpoints":
                 out.checkpoints_removed = result
+            else:
+                out.demo_shops_removed = result
         except Exception as e:  # noqa: BLE001  (one failing step doesn't stop the others)
             log.exception("Daily task step %s failed", name)
             out.errors.append(f"{name}: {str(e)[:200]}")

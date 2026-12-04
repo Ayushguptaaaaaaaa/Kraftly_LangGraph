@@ -1,10 +1,10 @@
-import { Anchor, Box, Button, Group, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
+import { Anchor, Box, Group, Loader, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconBrain, IconChartLine, IconChevronRight, IconCrown, IconMessageChatbot, IconPlayerPlay, IconShield } from "@tabler/icons-react";
 import { motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, errorMessage } from "../api/client";
+import { api, ApiError, errorMessage } from "../api/client";
 import type { AuthOptions, LoginResponse } from "../api/types";
 import { useAuth } from "../stores";
 
@@ -69,18 +69,20 @@ export function BrandPanel({ slim = false }: { slim?: boolean }) {
   );
 }
 
-function RoleCard({ icon, color, title, subtitle, onClick, delay }: {
+function RoleCard({ icon, color, title, subtitle, onClick, delay, label, busy, highlight }: {
   icon: ReactNode; color: string; title: string; subtitle: string; onClick: () => void; delay: number;
+  label?: string; busy?: boolean; highlight?: boolean;
 }) {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }}>
       <UnstyledButton
         onClick={onClick}
-        className="soft-card lift"
+        disabled={busy}
+        className={highlight ? "soft-card lift gold-border" : "soft-card lift"}
         w="100%"
         p="lg"
         style={{ borderRadius: 20, display: "block" }}
-        aria-label={`Sign in as ${title}`}
+        aria-label={label ?? `Sign in as ${title}`}
       >
         <Group wrap="nowrap" justify="space-between">
           <Group wrap="nowrap" gap="md">
@@ -96,7 +98,7 @@ function RoleCard({ icon, color, title, subtitle, onClick, delay }: {
               </Text>
             </Box>
           </Group>
-          <IconChevronRight color="var(--jaa-muted)" />
+          {busy ? <Loader size="sm" color="gold" /> : <IconChevronRight color="var(--jaa-muted)" />}
         </Group>
       </UnstyledButton>
     </motion.div>
@@ -108,43 +110,74 @@ export default function LandingPage() {
   const setAuth = useAuth((s) => s.setAuth);
   const [options, setOptions] = useState<AuthOptions | null>(null);
   const [opening, setOpening] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   useEffect(() => {
     api<AuthOptions>("/auth/options").then(setOptions).catch(() => setOptions(null));
   }, []);
+  /** Every visitor gets a private demo shop; if none is ready yet, wait while it is filled (about a minute). */
   const openDemo = async () => {
     setOpening(true);
+    const until = Date.now() + 3 * 60_000;
     try {
-      const res = await api<LoginResponse>("/auth/demo", { method: "POST" });
-      setAuth(res.access_token, res.expires_at, res.user, false);
-      notifications.show({ color: "gold", title: "Welcome to the demo shop ✨", message: "Look around: everything here is sample data." });
-      navigate("/app");
+      for (;;) {
+        try {
+          const res = await api<LoginResponse>("/auth/demo", { method: "POST" });
+          setAuth(res.access_token, res.expires_at, res.user, false);
+          notifications.show({
+            color: "gold", title: "Welcome to your demo shop ✨",
+            message: "It's yours for 24 hours: sell, buy, import your own Excel, ask the AI. Nobody else sees your changes.",
+          });
+          navigate("/app");
+          return;
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.code !== "DEMO_NOT_READY" || Date.now() > until) throw e;
+          setPreparing(true);
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      }
     } catch (e) {
       notifications.show({ color: "red", message: errorMessage(e) });
     } finally {
       setOpening(false);
+      setPreparing(false);
     }
   };
+  const demo = !!options?.demo_enabled;
   return (
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing={0} mih="100vh">
       <BrandPanel />
       <Stack justify="center" p={{ base: 24, sm: 48, md: 72 }} style={{ background: "var(--jaa-page)" }}>
         <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
           <Title order={2} fz={34}>
-            Welcome back
+            {demo ? "See Kraftly at work" : "Welcome back"}
           </Title>
           <Text c="dimmed" mt={4} mb="xl">
-            Choose how you want to sign in
+            {demo ? "Open a ready jewellery shop with a year of sales, or sign in." : "Choose how you want to sign in"}
           </Text>
         </motion.div>
         <Stack gap="md" maw={480}>
-          <RoleCard
-            icon={<IconCrown size={28} />}
-            color="gold"
-            title="Owner"
-            subtitle="Full access, approvals and AI insights"
-            onClick={() => navigate("/login/owner")}
-            delay={0.15}
-          />
+          {demo ? (
+            <RoleCard
+              icon={<IconPlayerPlay size={28} />}
+              color="gold"
+              title="Try the live demo"
+              subtitle={preparing ? "Preparing your own demo shop… about a minute" : "No sign-up. A private demo shop with real-looking data, AI included"}
+              label="Try the live demo"
+              onClick={openDemo}
+              busy={opening}
+              highlight
+              delay={0.15}
+            />
+          ) : (
+            <RoleCard
+              icon={<IconCrown size={28} />}
+              color="gold"
+              title="Owner"
+              subtitle="Full access, approvals and AI insights"
+              onClick={() => navigate("/login/owner")}
+              delay={0.15}
+            />
+          )}
           <RoleCard
             icon={<IconShield size={28} />}
             color="blue"
@@ -154,25 +187,24 @@ export default function LandingPage() {
             delay={0.23}
           />
         </Stack>
-        {(options?.signup_enabled || options?.demo_enabled) && (
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.31 }}>
-            <Stack gap="sm" mt="xl" maw={480}>
-              {options.signup_enabled && (
-                <Text size="sm">
-                  New to Kraftly?{" "}
-                  <Anchor component={Link} to="/signup" fw={650}>
-                    Create your shop account →
-                  </Anchor>
-                </Text>
-              )}
-              {options.demo_enabled && (
-                <Button variant="light" color="gold" leftSection={<IconPlayerPlay size={16} />} loading={opening} onClick={openDemo} w="fit-content">
-                  Try the live demo, no sign-up
-                </Button>
-              )}
-            </Stack>
-          </motion.div>
-        )}
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.31 }}>
+          <Stack gap={6} mt="xl" maw={480}>
+            {demo && (
+              <Text size="sm">
+                Have a shop account?{" "}
+                <Anchor component={Link} to="/login/owner" fw={650}>Sign in as owner</Anchor>
+              </Text>
+            )}
+            {options?.signup_enabled && (
+              <Text size="sm">
+                New to Kraftly?{" "}
+                <Anchor component={Link} to="/signup" fw={650}>
+                  Create your shop account →
+                </Anchor>
+              </Text>
+            )}
+          </Stack>
+        </motion.div>
         <Text size="xs" c="dimmed" mt="xl">
           Each shop's data is private to that shop.
         </Text>

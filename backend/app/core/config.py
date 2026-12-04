@@ -51,8 +51,14 @@ class Settings(BaseSettings):
     # --- accounts: self-serve sign-up, email links, demo shop
     APP_BASE_URL: str = "http://localhost:5173"   # the web app's address, used in email links
     SIGNUP_ENABLED: bool = True
-    DEMO_SHOP_ENABLED: bool = False      # a public demo shop anyone can open from the landing page
-    DEMO_RESET_HOURS: int = 24           # the demo shop is reloaded with fresh demo data this often
+    DEMO_SHOP_ENABLED: bool = False      # "Try the live demo": every visitor gets a private, ready-filled demo shop
+    DEMO_SANDBOX_HOURS: int = 24         # a visitor's demo shop is deleted this long after they open it
+    DEMO_POOL_SIZE: int = 1              # demo shops kept filled and ready, so the demo opens at once
+    DEMO_MAX_SHOPS: int = 15             # at most this many demo shops at a time (protects the database)
+    DEMO_CATALOGUE: str = "demo/catalogue.xlsx"   # designs for the demo shop (relative to backend/); the
+                                         # built-in sample designs are used when the file is missing
+    DEMO_AI_REPORT: bool = True          # each demo shop gets an AI insights report when it is filled
+    DEMO_AI_CHATS_PER_DAY: int = 15      # AI-written chat answers per demo shop a day (then exact answers without AI)
     EMAIL_BACKEND: Literal["console", "acs"] = "console"   # console = print emails to the log (development)
     EMAIL_FROM: str = ""                 # ACS sender, e.g. DoNotReply@<your-domain>.azurecomm.net
     ACS_CONNECTION_STRING: SecretStr = SecretStr("")      # Azure Communication Services

@@ -22,6 +22,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ✅ |
 | M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ✅ |
 | M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ✅ |
+| M9 | Live demo for visitors: a private demo shop each (catalogue + 12 months + AI report), demo checkout (UPI, cards, net banking, Razorpay, PayPal), financial year period, group lists with counts | ✅ |
 
 ### M1 · PostgreSQL and foundations ✅
 - PostgreSQL only (psycopg 3), connection pool with `pool_pre_ping` for serverless Postgres (Neon).
@@ -58,8 +59,8 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
   Admin login. The owner can switch staff off (signed out at once) and cancel invites.
 - **Platform admin** (`scripts/make_platform_admin.py <email>`): a Platform page with every shop, its GSTIN,
   owner, usage and last sign-in, and suspend / re-activate.
-- **Public demo shop** (`DEMO_SHOP_ENABLED`): "Try the live demo" on the landing page, no sign-up. Sample data,
-  refilled every 24 h. Account and destructive actions are switched off there.
+- **Live demo** (`DEMO_SHOP_ENABLED`): "Try the live demo" on the landing page, no sign-up. Since M9 every visitor
+  gets a private demo shop (see M9).
 - **Email**: printed to the log in development; Azure Communication Services in production (`EMAIL_BACKEND=acs`).
   Email links store only a SHA-256 hash of their token. "Forgot password" never reveals whether an email exists.
 - **Rate limits**: 10 login / sign-up / reset attempts per minute per address (in-process, one replica).
@@ -81,6 +82,34 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **Limits**: inviting staff past the limit and AI reports past the month's limit get 402 `PLAN_LIMIT`. Past the
   daily AI chat limit, chat still answers from the shop's numbers without the AI write-up.
 - The demo shop is free with Basic limits; `BILLING_ENABLED=false` makes every shop free.
+
+### M9 · Live demo for visitors ✅
+- **A private demo shop per visitor**: "Try the live demo" replaces the Owner card on the landing page (Admin and
+  owner sign-in stay). Each visitor gets their own shop: the demo catalogue (`DEMO_CATALOGUE`, an Excel sheet in
+  the import format; 631 designs today), 12 months of simulated purchases, sales with bills, returns, 150
+  customers, dealers from the catalogue, and an AI insights report. They can sell, buy, import their own Excel,
+  reset, rename the shop and chat with the AI; nobody else sees it. Account changes, staff invites and real
+  payments stay off.
+- **Ready pool**: `DEMO_POOL_SIZE` shops are filled in the background (about 20 s each, then the AI report), so the
+  demo opens at once; if none is ready the landing page waits ("Preparing your own demo shop…"). A visitor's shop
+  is deleted `DEMO_SANDBOX_HOURS` (24) after they open it, an unopened one is refilled after 20 h, at most
+  `DEMO_MAX_SHOPS` (15) exist. Upkeep runs at start-up, on every demo open and in the daily task; no scheduler.
+  Demo shops are counted on the Platform page, not listed.
+- **Demo checkout** (`checkout_service`): Plan & billing → choose a plan → email and method: UPI (QR or UPI ID),
+  debit / credit card, net banking, Razorpay, PayPal. The order is a signed 15-minute token (amount from the
+  database, audience `kraftly-checkout`, so it can never pass for a sign-in token). Every step is checked and
+  audited (`CHECKOUT_STARTED`, `CHECKOUT_PAY`); the demo gateway then refuses: "Payment cannot be done because this
+  is a demo." Card numbers never reach the server (only brand, last 4, debit / credit), as with a real gateway's
+  hosted page. The demo QR pays to a UPI handle that does not exist. A real gateway is one more class with the same
+  three methods (`available`, `instructions`, `confirm`) and its keys; real shops meanwhile pay by UPI / bank
+  transfer with a UTR.
+- **Gemini free tier**: one AI report per demo shop (built ahead of time), `DEMO_AI_CHATS_PER_DAY` (15) AI chat
+  answers per demo shop a day, then exact answers without the AI; on quota errors the agents fall back to rules.
+- **Simpler lists (Invock)**: Inventory → All designs has a list of categories with design and sold-out counts;
+  Stock → History has a list of entry types with counts for the period (`counts` on `/stock/movements`). Phones get
+  a dropdown instead.
+- **Year** in the period picker: the Indian financial year (1 April to 31 March), or the calendar year when the
+  quarter setting is calendar.
 
 ### M5 · LLM guardrails ✅
 - **Input screening** (rule-based, before any model call): prompt injection and jailbreak phrasing, including

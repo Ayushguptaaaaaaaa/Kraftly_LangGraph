@@ -198,16 +198,17 @@ trace, and what is sent has customer names as placeholders and contact details r
 | 👥 **Parties** | Customers and dealers on one page; click anyone for their statement (bills, or deliveries) with totals and Excel. |
 | 📒 **Item statement** | Each design's stock ledger: opening, every entry with the running balance, closing; Excel export. |
 | 📊 **Excel-style explorer** | Filter, group, sort, drill down and export sales and purchases (e.g. *November + India → top customer*). |
-| 📅 **Stock by day, month, quarter** | Opening, received, sold, closing, revenue and profit per design, its dealer and who bought it; sort by anything. |
+| 📅 **Stock by day, month, quarter, year** | Opening, received, sold, closing, revenue and profit per design, its dealer and who bought it; sort by anything. |
 | ⚡ **Live dashboard** | KPIs, stock health, trends and alerts over Server-Sent Events. |
 | 🧭 **Simple by design** | One period picker for the whole app, one main button per page, a reports hub, "More filters" for the rarely used ones, a help panel and a first-run checklist. |
 | 📱 **Installable** | A PWA: install it on a phone or PC; it opens like an app. Only the app is cached, never shop data. |
 | 🤖 **AI insights report** | LangGraph hub-and-spoke: a supervisor + 6 specialist agents: conclusion, actions, what sells, who buys and from where, stock risks, entries to check, purchase budget. |
 | 💬 **AI accountant chat** | Instant answers for common questions; a supervisor agent asks specialist agents (MCP tools, RAG with sources) and writes the answer. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
-| 🔐 **Self-serve accounts** | Shops sign up with their GSTIN, confirm their email, invite staff, reset passwords. A public demo shop and a platform-admin view. |
+| 🔐 **Self-serve accounts** | Shops sign up with their GSTIN, confirm their email, invite staff, reset passwords. A platform-admin view. |
+| 🎬 **Live demo** | "Try the live demo": every visitor gets a private, ready-filled shop (631 designs, a year of bills, an AI report) for 24 hours, and can try the checkout: UPI, cards, net banking, Razorpay, PayPal (the demo gateway refuses the last step). |
 | 🛡️ **AI guardrails** | Prompt-injection and topic screening, customer names masked before the model, every ₹ / % figure checked against your data, prompt-leak canary. |
-| 💳 **Subscriptions** | Free trial, plans with staff and AI limits, UPI QR / bank transfer payments checked by UTR, receipts, grace days, then read-only. |
+| 💳 **Subscriptions** | Free trial, plans with staff and AI limits, UPI QR / bank transfer payments checked by UTR, receipts, grace days, then read-only. Gateway checkout behind one interface (the demo gateway today). |
 | 🏪 **Many shops, one app** | Every shop's data is kept apart twice: by the app on every query and by PostgreSQL row-level security. |
 | 🔌 **MCP server** | Use the shop's tools and knowledge from Claude Desktop, VS Code or any MCP client. |
 | 🛟 **Free-tier friendly** | Per-model rate limits, cooldowns on 429/503, Gemini primary → fallback → exact rule-based answers. |
@@ -272,6 +273,8 @@ npm run dev
 ### 4. Open the app
 **http://localhost:5173** → Owner `owner` / `owner`, Admin `admin` / `admin`, or **Create your shop account** (the
 confirmation email's link is printed in the backend log). Click **Load demo data** for a 12-month sample shop.
+With `DEMO_SHOP_ENABLED=true` in `backend/.env` the landing page shows **Try the live demo** (each click gets a
+private demo shop; the first one takes about a minute to prepare).
 
 ### 5. Use the MCP server from an MCP client
 * **HTTP:** `POST http://localhost:8000/mcp` with `Authorization: Bearer <a Kraftly login token>` (or `MCP_API_KEY` plus `X-Shop-Id: <shop id>`).

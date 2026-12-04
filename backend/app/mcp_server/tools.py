@@ -37,7 +37,7 @@ from app.services import (
 
 MAX_CHARS = 6000   # keep tool results small enough for a free-tier context window
 
-PeriodType = Literal["day", "month", "quarter"]
+PeriodType = Literal["day", "month", "quarter", "year"]
 StockStatus = Literal["IN", "LOW", "OUT", "DEAD"]
 DemandClass = Literal["HIGH", "STEADY", "LOW", "DEAD", "NEW"]
 Label = Annotated[str, Field(description="Design label, e.g. ER-1012")]

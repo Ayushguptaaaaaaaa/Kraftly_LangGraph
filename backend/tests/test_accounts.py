@@ -3,7 +3,6 @@ the platform admin and the public demo shop. Emails go to the console backend's 
 from __future__ import annotations
 
 import re
-import time
 from datetime import timedelta
 
 import pytest
@@ -274,44 +273,7 @@ def test_mcp_refuses_a_login_that_was_signed_out(client, shop_owner):
     assert client.post("/mcp", json=body, headers={**hdr, **api.h}).status_code == 401
 
 
-# ---------------------------------------------------------------- demo shop
-@pytest.fixture()
-def demo_on(monkeypatch):
-    monkeypatch.setenv("DEMO_SHOP_ENABLED", "true")
-
-
-def _wait_for_demo_data(api, seconds: float = 90) -> None:
-    from app.services import demo_shop_service
-
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if api.get("/designs").json()["total"] > 0 and not demo_shop_service._reload_lock.locked():
-            return
-        time.sleep(0.5)
-    raise AssertionError("demo data did not load")
-
-
-def test_public_demo_shop(demo_on, client):
-    assert client.get("/api/v1/auth/options").json() == {"signup_enabled": True, "demo_enabled": True}
-    r = client.post("/api/v1/auth/demo")
-    assert r.status_code == 200, r.text
-    user = r.json()["user"]
-    assert user["shop"]["is_demo"] is True and user["role"] == "OWNER"
-    demo = Api(client, bearer(r.json()["access_token"]))
-    _wait_for_demo_data(demo)
-
-    for call in (lambda: demo.post("/admin/reset", {"confirm": "RESET"}),
-                 lambda: demo.post("/auth/change-password", {"current_password": "x", "new_password": "Y-123456789"}),
-                 lambda: demo.post("/team/invites", {"email": "a@example.com", "display_name": "A"}),
-                 lambda: demo.patch("/settings", {"shop_name": "Mine now"})):
-        res = call()
-        assert res.status_code == 403 and res.json()["error"]["code"] == "DEMO_SHOP", res.text
-    assert demo.patch("/settings", {"dead_stock_days": 120}).status_code == 200   # business rules can be tried
-    # the demo owner has no usable password and no reset link
-    assert client.post("/api/v1/auth/forgot-password", json={"email": "demo-owner"}).status_code == 200
-    assert not mailer.outbox
-
-
+# ---------------------------------------------------------------- demo shop (more in test_demo.py)
 def test_demo_is_off_by_default(client):
     assert client.get("/api/v1/auth/options").json()["demo_enabled"] is False
     assert client.post("/api/v1/auth/demo").status_code == 404

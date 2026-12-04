@@ -36,7 +36,7 @@ class ErrorBody(BaseModel):
     error: ErrorDetail
 
 
-PeriodType = Literal["day", "month", "quarter", "custom"]
+PeriodType = Literal["day", "month", "quarter", "year", "custom"]
 
 
 class PeriodOut(BaseModel):

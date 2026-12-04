@@ -8,7 +8,7 @@ export type MovementType =
 export type Priority = "HIGH" | "MEDIUM" | "LOW";
 export type Decision = "PENDING" | "APPROVED" | "REJECTED";
 export type PlanStatus = "DRAFT" | "SUBMITTED" | "DECIDED" | "RECEIVED";
-export type PeriodType = "day" | "month" | "quarter" | "custom";
+export type PeriodType = "day" | "month" | "quarter" | "year" | "custom";
 
 export interface ShopRef { id: number; name: string; is_demo: boolean; gstin: string | null }
 export interface User {
@@ -68,7 +68,7 @@ export interface PayInfo {
 }
 export interface LoginResponse { access_token: string; token_type: string; expires_at: string; user: User }
 
-export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
+export interface Page<T> { items: T[]; total: number; page: number; page_size: number; counts?: Record<string, number> }
 
 export interface SubRef { id: number; name: string }
 export interface Subcategory {

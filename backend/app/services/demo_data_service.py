@@ -1,14 +1,23 @@
-"""Demo jewellery shop with 12 months of realistic history (button-triggered only) + reset."""
+"""Demo jewellery shop with 12 months of realistic history + reset.
+
+The designs come from a catalogue file (DEMO_CATALOGUE, an Excel sheet in the import format) when there is one,
+else from the built-in sample categories below. The history (purchases, sales with bills, returns) is simulated
+with a fixed seed, so every demo shop filled on the same day looks the same.
+"""
 from __future__ import annotations
 
+import logging
 import math
 import random
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from app.core.clock import today as _today
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import (
     Bill,
@@ -29,6 +38,8 @@ from app.models import (
 from app.models.enums import Metal, MovementSource, MovementType, direction
 from app.services import audit_service, billing_service, data_version_service
 from app.services.serializers import shop_photo_prefix
+
+log = logging.getLogger("kraftly.demo")
 
 CATS = [
     # name, prefix, icon, subcategories, count, cost range, metal, purities, rate multiplier
@@ -72,6 +83,62 @@ SINGULAR = {"Choker": "choker", "Long haar": "haar", "Mangalsutra": "mangalsutra
             "AD sets": "AD necklace set", "Kundan": "kundan earrings", "Oxidised": "oxidised jhumka"}
 
 
+CATALOGUE_COLUMNS = ("category", "subcategory", "label", "name", "metal", "purity", "weight_g", "cost_price",
+                     "selling_price", "min_stock", "opening_stock", "dealer", "dealer_city", "dealer_state")
+METAL_DEMAND = {"IMITATION": 1.3, "SILVER": 1.0, "GOLD": 0.6, "PLATINUM": 0.4, "OTHER": 1.0}
+CATEGORY_ICONS = {"necklace": "necklace", "earring": "earring", "bangle": "bangle", "bracelet": "bracelet",
+                  "anklet": "anklet", "ring": "ring", "chain": "chain", "pendant": "pendant", "mangalsutra": "necklace"}
+
+
+def catalogue_path() -> Path:
+    p = Path(get_settings().DEMO_CATALOGUE)
+    return p if p.is_absolute() else Path(__file__).resolve().parents[2] / p
+
+
+@lru_cache(maxsize=2)
+def _read_catalogue(path: str, mtime: float) -> tuple[dict, ...]:
+    from openpyxl import load_workbook
+
+    wb = load_workbook(path, read_only=True, data_only=True)
+    ws = wb["Designs"] if "Designs" in wb.sheetnames else wb.worksheets[0]
+    rows = ws.iter_rows(values_only=True)
+    head = [str(h or "").strip().lower() for h in next(rows)]
+    out = []
+    for r in rows:
+        row = dict(zip(head, r, strict=False))
+        if row.get("label") and row.get("category") and row.get("selling_price"):
+            out.append({k: row.get(k) for k in CATALOGUE_COLUMNS})
+    return tuple(out)
+
+
+def catalogue() -> list[dict] | None:
+    """The demo catalogue's designs, or None (then the built-in sample designs are used)."""
+    p = catalogue_path()
+    if not p.is_file():
+        return None
+    try:
+        rows = _read_catalogue(str(p), p.stat().st_mtime)
+    except Exception:  # noqa: BLE001 - a broken file falls back to the sample designs
+        log.exception("Could not read the demo catalogue %s", p)
+        return None
+    return list(rows) or None
+
+
+def _icon(category: str) -> str:
+    low = category.lower()
+    return next((icon for key, icon in CATEGORY_ICONS.items() if key in low), "earring")
+
+
+def _prefix(category: str, used: set[str]) -> str:
+    letters = "".join(w[0] for w in category.replace("'", "").split() if w[:1].isalpha()).upper()
+    base = (letters if len(letters) >= 2 else category.replace("'", "")[:2]).upper()[:4]
+    p, n = base, 2
+    while p in used:
+        p, n = f"{base}{n}", n + 1
+    used.add(p)
+    return p
+
+
 def _season(month: int, cat: str) -> float:
     if month in (10, 11):
         return 1.8
@@ -100,7 +167,7 @@ def _round_price(v: float) -> Decimal:
     return Decimal(int(round(v / step) * step))
 
 
-def load(db: Session, user: User, force: bool = False) -> dict:
+def load(db: Session, user: User, force: bool = False, use_catalogue: bool = True) -> dict:
     if db.query(Design.id).first() and not force:
         raise AppError("DATA_EXISTS", "Demo data can only be loaded into an empty shop.", 409)
     if force:
@@ -109,9 +176,17 @@ def load(db: Session, user: User, force: bool = False) -> dict:
     today = _today()
     start = today - timedelta(days=365)
     min_default = 3
+    cat_rows = catalogue() if use_catalogue else None
 
     dealers: dict[str, list[Dealer]] = {}
-    for name, city, state, gstin, metal in DEALERS:
+    dealer_list = list(DEALERS)
+    if cat_rows:
+        seen = {}
+        for r in cat_rows:
+            name = str(r.get("dealer") or "Kraftly Wholesale").strip()
+            seen.setdefault(name, (str(r.get("dealer_city") or ""), str(r.get("dealer_state") or "")))
+        dealer_list = [(n, c, st, None, n) for n, (c, st) in seen.items()]   # keyed by the dealer's own name
+    for name, city, state, gstin, metal in dealer_list:
         dl = Dealer(name=name, name_key=name.lower(), city=city, state=state, country="India", gstin=gstin,
                     phone=f"98{rng.randint(10000000, 99999999)}")
         db.add(dl)
@@ -119,7 +194,7 @@ def load(db: Session, user: User, force: bool = False) -> dict:
     customers: list[Customer] = []
     weights = [w for *_, w in PLACES]
     used_names = set()
-    while len(customers) < 60:
+    while len(customers) < (150 if cat_rows else 60):
         nm = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
         if nm in used_names:
             continue
@@ -133,7 +208,11 @@ def load(db: Session, user: User, force: bool = False) -> dict:
     loyal = customers[:12]  # a few regulars buy much more often
 
     designs: list[tuple[Design, dict]] = []
-    for ci, (name, prefix, icon, subs, count, (lo, hi), metal, purities, mult) in enumerate(CATS, start=1):
+    n_categories = len(CATS)
+    if cat_rows:
+        n_categories = _catalogue_designs(db, rng, cat_rows, dealers, designs)
+    for ci, (name, prefix, icon, subs, count, (lo, hi), metal, purities, mult) in enumerate(
+            [] if cat_rows else CATS, start=1):
         c = Category(name=name, name_key=name.lower(), label_prefix=prefix, icon=icon, sort_order=ci)
         db.add(c)
         db.flush()
@@ -198,7 +277,7 @@ def load(db: Session, user: User, force: bool = False) -> dict:
         movements.append(m)
 
     for d, meta in designs:
-        stock = rng.randint(6, 18) if meta["kind"] != "dud" else rng.randint(5, 10)
+        stock = meta.get("opening") or (rng.randint(6, 18) if meta["kind"] != "dud" else rng.randint(5, 10))
         cost = Decimal(d.cost_price)
         add(d, MovementType.OPENING, stock, start, cost)
         pending: list[tuple[date, int]] = []
@@ -258,7 +337,57 @@ def load(db: Session, user: User, force: bool = False) -> dict:
     ev = data_version_service.bump(db, "shop", "demo_load")
     db.commit()
     data_version_service.publish(ev)
-    return {"categories": len(CATS), "designs": len(designs), "movements": len(movements)}
+    return {"categories": n_categories, "designs": len(designs), "movements": len(movements)}
+
+
+def _catalogue_designs(db: Session, rng: random.Random, rows: list[dict], dealers: dict[str, list[Dealer]],
+                       designs: list[tuple[Design, dict]]) -> int:
+    """Categories, subcategories and designs from the catalogue; each design gets a demand profile."""
+    cats: dict[str, Category] = {}
+    subs: dict[tuple[str, str], Subcategory] = {}
+    prefixes: set[str] = set()
+    labels: set[str] = set()
+    for r in rows:
+        cname = str(r["category"]).strip()
+        if cname not in cats:
+            c = Category(name=cname, name_key=cname.lower(), label_prefix=_prefix(cname, prefixes), icon=_icon(cname),
+                         sort_order=len(cats) + 1)
+            db.add(c)
+            cats[cname] = c
+        sname = str(r.get("subcategory") or "").strip()
+        if sname and sname.lower() != cname.lower() and (cname, sname) not in subs:
+            subs[(cname, sname)] = Subcategory(category=cats[cname], name=sname, name_key=sname.lower(),
+                                               sort_order=sum(1 for k in subs if k[0] == cname) + 1)
+            db.add(subs[(cname, sname)])
+    db.flush()
+    for r in rows:
+        label = str(r["label"]).strip().upper()
+        if label in labels:
+            continue
+        labels.add(label)
+        cname, sname = str(r["category"]).strip(), str(r.get("subcategory") or "").strip()
+        metal = str(r.get("metal") or "IMITATION").strip().upper()
+        metal = metal if metal in Metal.__members__ else "OTHER"
+        sell = Decimal(str(r["selling_price"]))
+        cost = Decimal(str(r.get("cost_price") or round(float(sell) * 0.55)))
+        roll = rng.random()
+        kind = "star" if roll < 0.18 else ("dud" if roll > 0.83 else "avg")
+        rate = {"star": rng.uniform(1.5, 3.0), "avg": rng.uniform(0.3, 0.9), "dud": rng.uniform(0.05, 0.2)}[kind]
+        rate *= METAL_DEMAND.get(metal, 1.0)
+        dealer = str(r.get("dealer") or "Kraftly Wholesale").strip()
+        sub = subs.get((cname, sname))
+        d = Design(category_id=cats[cname].id, subcategory_id=sub.id if sub else None, label=label,
+                   name=str(r.get("name") or label).strip()[:120], metal=Metal(metal),
+                   purity=(str(r["purity"]).strip() if r.get("purity") else None),
+                   weight_g=Decimal(str(r["weight_g"])) if r.get("weight_g") else None,
+                   cost_price=cost, selling_price=sell, supplier=dealer,
+                   min_stock=int(r.get("min_stock") or 3), custom_fields={})
+        d.category = cats[cname]
+        db.add(d)
+        opening = int(r.get("opening_stock") or 0) or None
+        designs.append((d, {"kind": kind, "rate": rate, "cat": cname, "opening": opening}))
+    db.flush()
+    return len(cats)
 
 
 def _wipe(db: Session) -> None:

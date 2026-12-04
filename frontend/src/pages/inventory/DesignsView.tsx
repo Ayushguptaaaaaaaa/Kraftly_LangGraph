@@ -105,8 +105,10 @@ function DesignCard({ d }: { d: DesignListItem }) {
   );
 }
 
-export function DesignsView({ base, initialStatus, emptyAction, showCategory = false }: {
+export function DesignsView({ base, initialStatus, emptyAction, showCategory = false, compact = false }: {
   base: DesignFilters; initialStatus?: string[]; emptyAction?: React.ReactNode; showCategory?: boolean;
+  /** next to a list of categories: status and demand share a column */
+  compact?: boolean;
 }) {
   const navigate = useNavigate();
   const isMobile = useMediaQuery("(max-width: 48em)");
@@ -201,8 +203,17 @@ export function DesignsView({ base, initialStatus, emptyAction, showCategory = f
                 render: (d) => <Text size="sm">{showCategory ? d.category.name : d.subcategory?.name ?? "—"}</Text>,
               },
               { accessor: "current_stock", title: "Stock", render: (d) => <StockStepper target={toTarget(d)} /> },
-              { accessor: "status", title: "Status", render: (d) => <StatusBadge status={d.status} /> },
-              { accessor: "demand_class", title: "Demand", render: (d) => <DemandBadge demand={d.demand_class} /> },
+              ...(compact
+                ? [{
+                    accessor: "status", title: "Status", width: 130,
+                    render: (d: DesignListItem) => (
+                      <Stack gap={4} align="flex-start"><StatusBadge status={d.status} size="xs" /><DemandBadge demand={d.demand_class} size="xs" /></Stack>
+                    ),
+                  }]
+                : [
+                    { accessor: "status", title: "Status", render: (d: DesignListItem) => <StatusBadge status={d.status} /> },
+                    { accessor: "demand_class", title: "Demand", render: (d: DesignListItem) => <DemandBadge demand={d.demand_class} /> },
+                  ]),
               { accessor: "sold_last_30d", title: "Sold 30d", textAlign: "right", render: (d) => <Text className="num" size="sm">{d.sold_last_30d}</Text> },
               {
                 accessor: "selling_price",

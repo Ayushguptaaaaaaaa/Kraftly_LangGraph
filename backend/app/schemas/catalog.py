@@ -258,6 +258,7 @@ class MovementPage(BaseModel):
     total: int
     page: int
     page_size: int
+    counts: dict[str, int] = {}          # entries of each type matching the other filters
 
 
 class MovementCreate(In):

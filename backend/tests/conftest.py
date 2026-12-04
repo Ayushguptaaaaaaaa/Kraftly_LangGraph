@@ -4,6 +4,8 @@ import os
 import uuid
 
 os.environ["LLM_MOCK_MODE"] = "true"
+os.environ["DEMO_CATALOGUE"] = ""          # sample data uses the small built-in designs (see test_demo.py)
+os.environ["DEMO_SHOP_ENABLED"] = "false"  # whatever backend/.env says; test_demo.py switches it on
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

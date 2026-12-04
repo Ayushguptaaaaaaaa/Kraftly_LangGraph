@@ -6,7 +6,7 @@ import { usePeriodOptions } from "../api/hooks";
 import type { PeriodType } from "../api/types";
 import { usePeriod } from "../stores";
 
-/** Day | Month | Quarter + a date / period select. Bound to the shared period store unless value/onChange are given. */
+/** Day | Month | Quarter | Year (financial year) + a date / period select. Bound to the shared period store unless value/onChange are given. */
 export function PeriodPicker({
   compact = false, stretch = false, value, onChange,
 }: {
@@ -32,6 +32,7 @@ export function PeriodPicker({
         { value: "day", label: "Day" },
         { value: "month", label: "Month" },
         { value: "quarter", label: "Quarter" },
+        { value: "year", label: "Year" },
       ]}
     />
   );
@@ -60,7 +61,7 @@ export function PeriodPicker({
     );
   }
 
-  const opts = (cur.period_type === "quarter" ? data?.quarters : data?.months) ?? [];
+  const opts = (cur.period_type === "quarter" ? data?.quarters : cur.period_type === "year" ? data?.years : data?.months) ?? [];
   const selected = cur.anchor ?? opts[0]?.anchor ?? null;
   return (
     <Group gap="xs" wrap="nowrap" w={stretch ? "100%" : undefined}>

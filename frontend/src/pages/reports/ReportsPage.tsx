@@ -300,7 +300,7 @@ function DeadTab() {
 function CompareTab() {
   const { data: opts } = usePeriodOptions();
   const [type, setType] = useState<PeriodType>("month");
-  const list = (type === "quarter" ? opts?.quarters : type === "day" ? opts?.days : opts?.months) ?? [];
+  const list = (type === "quarter" ? opts?.quarters : type === "year" ? opts?.years : type === "day" ? opts?.days : opts?.months) ?? [];
   const [a, setA] = useState<string | null>(null);
   const [b, setB] = useState<string | null>(null);
   const [metric, setMetric] = useState<"value" | "units">("value");

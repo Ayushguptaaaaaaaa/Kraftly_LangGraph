@@ -358,7 +358,7 @@ function Overview({ d }: { d: Dashboard }) {
   const totalDesigns = healthData.reduce((a, b) => a + b.value, 0);
   const periodWord = d.period.period_type === "day"
     ? (d.period.is_current ? "today" : `on ${d.period.short_label}`)
-    : d.period.period_type === "quarter" ? "this quarter" : "this month";
+    : d.period.period_type === "quarter" ? "this quarter" : d.period.period_type === "year" ? "this year" : "this month";
 
   const block = (node: ReactNode, i: number) => (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} style={{ height: "100%" }}>

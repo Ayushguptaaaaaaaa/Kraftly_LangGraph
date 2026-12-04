@@ -19,7 +19,6 @@ function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
 export default function SettingsPage() {
   const navigate = useNavigate();
   const owner = useAuth((s) => s.user?.role === "OWNER");
-  const demo = useAuth((s) => !!s.user?.shop?.is_demo);
   const { data } = useSettings();
   const { data: ai } = useAiStatus();
   const { data: dash } = useDashboard();
@@ -48,12 +47,12 @@ export default function SettingsPage() {
             <Stack>
               <SectionCard title="Shop profile" icon={<IconBuildingStore size={18} />}>
                 <Stack>
-                  <TextInput label="Shop name" value={form.shop_name} onChange={(e) => set("shop_name", e.currentTarget.value)} maxLength={80} disabled={demo} />
+                  <TextInput label="Shop name" value={form.shop_name} onChange={(e) => set("shop_name", e.currentTarget.value)} maxLength={80} />
                   <TextInput label="Owner name" value={form.owner_name} onChange={(e) => set("owner_name", e.currentTarget.value)} maxLength={80} />
                   <TextInput label="Address (on bills)" value={form.shop_address ?? ""} onChange={(e) => set("shop_address", e.currentTarget.value)} maxLength={200} />
                   <Group grow>
                     <TextInput label="Phone (on bills)" value={form.shop_phone ?? ""} onChange={(e) => set("shop_phone", e.currentTarget.value)} maxLength={30} />
-                    <TextInput label="GSTIN" value={form.shop_gstin ?? ""} onChange={(e) => set("shop_gstin", e.currentTarget.value.toUpperCase())} maxLength={20} disabled={demo} />
+                    <TextInput label="GSTIN" value={form.shop_gstin ?? ""} onChange={(e) => set("shop_gstin", e.currentTarget.value.toUpperCase())} maxLength={20} />
                     <NumberInput label="GST on bills" suffix="%" min={0} max={28} decimalScale={2} value={form.gst_pct ?? 3} onChange={(v) => set("gst_pct", Number(v) || 0)} />
                   </Group>
                 </Stack>
@@ -140,7 +139,7 @@ export default function SettingsPage() {
                       </Tooltip>
                     </Group>
                   </Paper>
-                  {owner && !demo && (
+                  {owner && (
                     <Paper p="md" radius="md" style={{ border: "1px solid var(--mantine-color-red-4)" }}>
                       <Group justify="space-between" wrap="wrap">
                         <Box maw={360}>

@@ -1,4 +1,4 @@
-"""Day / month / quarter (Indian financial year by default) / custom period helpers and period stock."""
+"""Day / month / quarter / year (Indian financial year, April to March, by default) / custom periods and period stock."""
 from __future__ import annotations
 
 import calendar
@@ -79,6 +79,17 @@ def _quarter(anchor: date, system: str) -> Period:
     return Period("quarter", start, end, f"{label_q} ({span})", label_q)
 
 
+def _year(anchor: date, system: str) -> Period:
+    """The financial year (1 April to 31 March) that holds `anchor`, or the calendar year."""
+    if system == "FINANCIAL":
+        y = anchor.year if anchor.month >= 4 else anchor.year - 1
+        start, end = date(y, 4, 1), date(y + 1, 3, 31)
+        fy = f"FY{y}-{str(y + 1)[-2:]}"
+        return Period("year", start, end, f"{fy} (Apr {y} – Mar {y + 1})", fy)
+    start, end = date(anchor.year, 1, 1), date(anchor.year, 12, 31)
+    return Period("year", start, end, f"Year {anchor.year}", str(anchor.year))
+
+
 def resolve(db: Session, period_type: str = "month", anchor: date | None = None,
             start: date | None = None, end: date | None = None) -> Period:
     period_type = (period_type or "month").lower()
@@ -89,16 +100,18 @@ def resolve(db: Session, period_type: str = "month", anchor: date | None = None,
         return _month(anchor)
     if period_type == "quarter":
         return _quarter(anchor, settings_service.get(db, "quarter_system") or "FINANCIAL")
+    if period_type == "year":
+        return _year(anchor, settings_service.get(db, "quarter_system") or "FINANCIAL")
     if period_type == "custom":
         if not start or not end or end < start:
             raise AppError("INVALID_PERIOD", "Custom periods need a start and end date (end after start).", 422)
         lbl = f"{start.day} {ABBR[start.month - 1]} – {end.day} {ABBR[end.month - 1]} {end.year}"
         return Period("custom", start, end, lbl, lbl)
-    raise AppError("INVALID_PERIOD", "period_type must be day, month, quarter or custom", 422)
+    raise AppError("INVALID_PERIOD", "period_type must be day, month, quarter, year or custom", 422)
 
 
 def previous(db: Session, p: Period) -> Period:
-    if p.period_type in ("day", "month", "quarter"):
+    if p.period_type in ("day", "month", "quarter", "year"):
         return resolve(db, p.period_type, p.start - timedelta(days=1))
     length = p.days
     end = p.start - timedelta(days=1)
@@ -138,7 +151,13 @@ def options(db: Session) -> dict:
         p = resolve(db, "quarter", anchor)
         quarters.append({"period_type": "quarter", "anchor": p.start, "label": p.label, "start": p.start, "end": p.end})
         anchor = p.start - timedelta(days=1)
-    return {"days": days, "months": months, "quarters": quarters}
+    years = []
+    anchor = t
+    for _ in range(3):
+        p = resolve(db, "year", anchor)
+        years.append({"period_type": "year", "anchor": p.start, "label": p.label, "start": p.start, "end": p.end})
+        anchor = p.start - timedelta(days=1)
+    return {"days": days, "months": months, "quarters": quarters, "years": years}
 
 
 # --- period stock ------------------------------------------------------------

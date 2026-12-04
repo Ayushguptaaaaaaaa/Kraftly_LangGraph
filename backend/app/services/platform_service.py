@@ -32,7 +32,8 @@ def shops(q: str | None = None) -> dict:
                  .outerjoin(designs, designs.c.shop_id == Shop.id)
                  .outerjoin(bills, bills.c.shop_id == Shop.id)
                  .outerjoin(owners, owners.c.shop_id == Shop.id)
-                 .outerjoin(User, User.id == owners.c.owner_id))
+                 .outerjoin(User, User.id == owners.c.owner_id)
+                 .filter(Shop.is_demo.is_(False)))      # visitors' demo shops are counted in stats, not listed
         if q:
             like = f"%{q.strip()}%"
             query = query.filter(Shop.name.ilike(like) | Shop.gstin.ilike(like) | Shop.city.ilike(like)
@@ -62,6 +63,9 @@ def shops(q: str | None = None) -> dict:
     from app.ai import guardrails
 
     stats["guardrails"] = guardrails.stats()     # since the last start, all shops (platform admins only)
+    from app.services import demo_shop_service
+
+    stats["demo"] = demo_shop_service.stats()
     return {"items": items, "stats": stats}
 
 
