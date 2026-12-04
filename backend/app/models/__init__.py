@@ -11,6 +11,7 @@ from app.models.misc import (
     Setting,
 )
 from app.models.sales import Bill, Customer, Dealer
+from app.models.shop import Shop
 from app.models.stock_movement import StockMovement
 from app.models.user import User
 
@@ -28,6 +29,7 @@ __all__ = [
     "PurchasePlan",
     "PurchasePlanItem",
     "Setting",
+    "Shop",
     "StockMovement",
     "Subcategory",
     "User",

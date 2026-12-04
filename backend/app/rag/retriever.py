@@ -38,11 +38,18 @@ def tokenize(text: str) -> list[str]:
 
 
 class KeywordRetriever(BaseRetriever):
-    """BM25 keyword retrieval over a fixed list of documents (title and section are indexed too)."""
+    """BM25 keyword retrieval over a fixed list of documents (title and section are indexed too).
+
+    `visible` hides documents before ranking (e.g. other shops' reports); `with_filter` returns a copy that shares
+    the BM25 index."""
 
     docs: list[Document]
     k: int = 10
+    visible: Callable[[Document], bool] | None = None
     _bm25: Any = PrivateAttr(default=None)
+
+    def with_filter(self, visible: Callable[[Document], bool]) -> KeywordRetriever:
+        return self.model_copy(update={"visible": visible})
 
     def model_post_init(self, __context: Any) -> None:
         from rank_bm25 import BM25Okapi
@@ -56,18 +63,20 @@ class KeywordRetriever(BaseRetriever):
         if self._bm25 is None or not tokens:
             return []
         scores = self._bm25.get_scores(tokens)
-        order = sorted(range(len(scores)), key=lambda i: -scores[i])
-        return [self.docs[i] for i in order[: self.k] if scores[i] > 0]
+        order = [i for i in sorted(range(len(scores)), key=lambda i: -scores[i])
+                 if scores[i] > 0 and (self.visible is None or self.visible(self.docs[i]))]
+        return [self.docs[i] for i in order[: self.k]]
 
 
 class HybridRetriever(BaseRetriever):
-    """Reciprocal Rank Fusion of named retrievers, with an optional filter on metadata["kind"]."""
+    """Reciprocal Rank Fusion of named retrievers, with optional filters on metadata["kind"] and on visibility."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     retrievers: dict[str, BaseRetriever]
     k: int = 4
     kinds: list[str] | None = None
+    visible: Callable[[Document], bool] | None = None
     rrf_k: int = 60
     on_error: Callable[[str], None] | None = None
 
@@ -90,6 +99,8 @@ class HybridRetriever(BaseRetriever):
         for doc_id, by_retriever in ranks.items():
             d = docs[doc_id]
             if self.kinds and d.metadata.get("kind") not in self.kinds:
+                continue
+            if self.visible is not None and not self.visible(d):
                 continue
             score = sum(1.0 / (self.rrf_k + r + 1) for r in by_retriever.values())
             fused.append(Document(page_content=d.page_content, id=doc_id, metadata={

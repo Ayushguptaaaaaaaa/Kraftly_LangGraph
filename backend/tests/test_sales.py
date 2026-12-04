@@ -108,9 +108,10 @@ def test_chat_instant_answers_for_customers_regions_dealers(api):
     assert api.post("/admin/demo-data").status_code in (200, 201)
     from app.ai import instant_answers
     from app.core.database import SessionLocal
+    from app.core.tenant import shop_scope
     from app.services import chat_service
 
-    with SessionLocal() as db:
+    with shop_scope(1), SessionLocal() as db:   # the test's default shop
         snap = chat_service.shop_snapshot(db)
     a = instant_answers.answer("Who is my top customer?", snap)
     assert a and "Top customer" in a.answer_markdown and a.table.rows
@@ -120,5 +121,6 @@ def test_chat_instant_answers_for_customers_regions_dealers(api):
     assert instant_answers.answer("Top customer in India in November?", snap) is None
     from app.mcp_server.tools import get_sales_breakdown
 
-    out = get_sales_breakdown(group_by="customer", country="india", period_type="all")
+    with shop_scope(1):
+        out = get_sales_breakdown(group_by="customer", country="india", period_type="all")
     assert out["rows"] and out["kind"] == "sales"

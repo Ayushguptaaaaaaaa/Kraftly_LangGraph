@@ -23,6 +23,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from app.core.database import SessionLocal
+from app.core.tenant import shop_scope
 from app.services import (
     anomaly_service,
     costing_service,
@@ -353,9 +354,25 @@ def _threaded(fn: Callable[..., dict]):
 
     @functools.wraps(fn)
     async def handler(**kwargs: Any) -> str:
-        return to_json(await anyio.to_thread.run_sync(functools.partial(fn, **kwargs)))
+        call = functools.partial(fn, **kwargs)
+        shop = _request_shop()
+        if shop is None:          # in-process transport: the agent's shop is already in context
+            return to_json(await anyio.to_thread.run_sync(call))
+        with shop_scope(shop):    # HTTP transport: the shop the endpoint authorised (http.py)
+            return to_json(await anyio.to_thread.run_sync(call))
 
     return handler
+
+
+def _request_shop() -> int | None:
+    from mcp.server.lowlevel.server import request_ctx
+
+    try:
+        request = request_ctx.get().request
+    except LookupError:
+        return None
+    scope = getattr(request, "scope", None) or {}
+    return (scope.get("state") or {}).get("shop_id")
 
 
 def register(mcp: FastMCP) -> None:

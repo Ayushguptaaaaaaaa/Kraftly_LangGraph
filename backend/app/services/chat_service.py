@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 
 from sqlalchemy.orm import Session
 
@@ -68,8 +67,8 @@ def post_message(db: Session, user: User, session_id: int, text: str) -> dict:
     db.commit()
     history = [f"{m.role.value.lower()}: {m.content[:400]}" for m in s.messages
                if m.status == MessageStatus.COMPLETE and m.id != um.id][-6:]
-    threading.Thread(target=_answer, args=(job.id, am.id, user.id, user.role.value, text, history),
-                     daemon=True, name=f"chat-{am.id}").start()
+    job_service.run_in_background(_answer, job.id, am.id, user.id, user.role.value, text, history,
+                                  name=f"chat-{am.id}")
     return {"user_message": message_out(um), "assistant_message": message_out(am), "job_id": job.id}
 
 

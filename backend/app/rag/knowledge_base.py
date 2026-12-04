@@ -15,6 +15,7 @@ import threading
 from langchain_core.documents import Document
 
 from app.core.config import get_settings
+from app.core.tenant import current_shop_id
 from app.rag import ingest, vectorstore
 from app.rag.retriever import HybridRetriever, KeywordRetriever
 
@@ -69,7 +70,8 @@ class KnowledgeBase:
                 except Exception as e:  # noqa: BLE001
                     self._record_error(f"{type(e).__name__}: {str(e)[:200]}")
 
-    def index_reports(self, db, limit: int = 24) -> int:
+    def index_reports(self, db, limit: int = 200) -> int:
+        """Index recent finished reports (of every shop when called in system scope); each keeps its shop_id."""
         from app.models import InsightRun
         from app.models.enums import RunStatus
 
@@ -84,11 +86,19 @@ class KnowledgeBase:
 
     # ------------------------------------------------------------------ retrieval
     def as_retriever(self, k: int | None = None, kinds: list[str] | None = None) -> HybridRetriever:
+        """Retriever for the current shop: shared trade knowledge plus this shop's own reports only."""
         self.ensure_loaded()
-        retrievers = {"bm25": self._keyword}
+        shop = current_shop_id()
+
+        def visible(d: Document) -> bool:
+            owner = d.metadata.get("shop_id")
+            return owner is None or owner == shop
+
+        retrievers = {"bm25": self._keyword.with_filter(visible)}
         if self._store is not None:
-            retrievers["vector"] = self._store.as_retriever(search_kwargs={"k": VECTOR_CANDIDATES})
-        return HybridRetriever(retrievers=retrievers, k=k or get_settings().RAG_TOP_K, kinds=kinds,
+            where = {"$or": [{"kind": "knowledge"}, {"shop_id": shop}]} if shop is not None else {"kind": "knowledge"}
+            retrievers["vector"] = self._store.as_retriever(search_kwargs={"k": VECTOR_CANDIDATES, "filter": where})
+        return HybridRetriever(retrievers=retrievers, k=k or get_settings().RAG_TOP_K, kinds=kinds, visible=visible,
                                on_error=self._record_error)
 
     def search(self, query: str, k: int | None = None, kinds: list[str] | None = None) -> list[Document]:

@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from langchain_core.tools import BaseTool
 
 from app.core.config import get_settings
+from app.core.tenant import require_shop_id
 
 
 def _pick(tools: list[BaseTool], names: Iterable[str] | None) -> list[BaseTool]:
@@ -36,7 +37,7 @@ async def shop_tools(names: Iterable[str] | None = None) -> AsyncIterator[list[B
         return
     if s.MCP_CLIENT_MODE == "http" and s.MCP_URL:
         key = s.MCP_API_KEY.get_secret_value()
-        headers = {"Authorization": f"Bearer {key}"} if key else None
+        headers = {"Authorization": f"Bearer {key}", "X-Shop-Id": str(require_shop_id())} if key else None
         conn = {"transport": "streamable_http", "url": s.MCP_URL, "headers": headers}
         yield _pick(await load_mcp_tools(None, connection=conn, server_name="kraftly-shop"), names)
         return

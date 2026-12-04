@@ -13,6 +13,7 @@ from app.core.database import SessionLocal, get_engine, migrate
 from app.core.errors import install_error_handlers
 from app.core.events import bus
 from app.core.logging import RequestContextMiddleware, setup_logging
+from app.core.tenant import TenantMiddleware, system_scope
 
 settings = get_settings()
 export_ai_env(settings)
@@ -28,7 +29,7 @@ def check_settings() -> None:
 
 
 def startup_tasks() -> None:
-    from app.services import auth_service, job_service, settings_service
+    from app.services import shop_service
 
     check_settings()
     get_settings().photo_dir.mkdir(parents=True, exist_ok=True)
@@ -36,9 +37,19 @@ def startup_tasks() -> None:
     if get_settings().DB_MIGRATE_ON_START:
         migrate()
     with SessionLocal() as db:
-        auth_service.seed_users(db)
-        settings_service.seed(db)
-        job_service.fail_orphans(db)
+        shop_service.startup(db)
+    warn_if_rls_bypassed()
+
+
+def warn_if_rls_bypassed() -> None:
+    """Row-level security does nothing for superusers or roles with BYPASSRLS: say so loudly."""
+    from sqlalchemy import text
+
+    with get_engine().connect() as conn:
+        row = conn.execute(text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")).first()
+    if row and (row[0] or row[1]):
+        log.warning("The database role bypasses row-level security (superuser or BYPASSRLS): shop isolation relies "
+                    "on the application filter only. Connect with a role without these rights.")
 
 
 def warm_up_knowledge() -> None:
@@ -47,7 +58,11 @@ def warm_up_knowledge() -> None:
 
     from app.rag import warm_up
 
-    threading.Thread(target=warm_up, daemon=True, name="rag-warm-up").start()
+    def run() -> None:
+        with system_scope():          # indexes recent reports of every shop (each tagged with its shop)
+            warm_up()
+
+    threading.Thread(target=run, daemon=True, name="rag-warm-up").start()
 
 
 @asynccontextmanager
@@ -81,6 +96,7 @@ def create_app() -> FastAPI:
         expose_headers=["X-Request-ID"],
         allow_credentials=False,
     )
+    app.add_middleware(TenantMiddleware)          # the shop of the signed-in user, for the whole request
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
 

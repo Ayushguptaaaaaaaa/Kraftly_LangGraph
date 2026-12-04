@@ -42,20 +42,26 @@ def defaults() -> dict[str, Any]:
         "shop_gstin": "",
         "gst_pct": 3.0,                   # GST on jewellery in India (gold, silver and imitation) is 3%
         "data_version": 0,
+        "bill_seq": 0,                    # last invoice number used (per shop)
         "milestones": {},
     }
 
 
-def seed(db: Session) -> None:
+def _row(db: Session, key: str) -> Setting | None:
+    return db.query(Setting).filter(Setting.key == key).first()   # the current shop's row (tenant filter)
+
+
+def seed(db: Session, overrides: dict[str, Any] | None = None) -> None:
+    """Add any missing default settings for the current shop."""
     existing = {row.key for row in db.query(Setting.key).all()}
-    for key, value in defaults().items():
+    for key, value in {**defaults(), **(overrides or {})}.items():
         if key not in existing:
             db.add(Setting(key=key, value=value))
     db.commit()
 
 
 def get(db: Session, key: str) -> Any:
-    row = db.get(Setting, key)
+    row = _row(db, key)
     if row is None:
         return defaults().get(key)
     return row.value
@@ -69,7 +75,7 @@ def get_all(db: Session) -> dict[str, Any]:
 
 
 def set_value(db: Session, key: str, value: Any, user: User | None = None) -> None:
-    row = db.get(Setting, key)
+    row = _row(db, key)
     if row is None:
         row = Setting(key=key, value=value)
         db.add(row)

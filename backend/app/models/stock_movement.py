@@ -7,13 +7,14 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, Nume
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.tenant import TenantMixin
 from app.models._base import enum_col
 from app.models.design import Design
 from app.models.enums import MovementSource, MovementType
 from app.models.user import User
 
 
-class StockMovement(Base):
+class StockMovement(TenantMixin, Base):
     __tablename__ = "stock_movements"
     __table_args__ = (
         Index("ix_mov_design_date", "design_id", "occurred_on"),

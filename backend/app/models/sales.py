@@ -8,14 +8,15 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Numeric, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.tenant import TenantMixin
 from app.models._base import TimestampMixin
 
 
-class Customer(TimestampMixin, Base):
+class Customer(TenantMixin, TimestampMixin, Base):
     __tablename__ = "customers"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -30,7 +31,7 @@ class Customer(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class Dealer(TimestampMixin, Base):
+class Dealer(TenantMixin, TimestampMixin, Base):
     __tablename__ = "dealers"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -45,11 +46,12 @@ class Dealer(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class Bill(Base):
+class Bill(TenantMixin, Base):
     __tablename__ = "bills"
+    __table_args__ = (UniqueConstraint("shop_id", "number"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    number: Mapped[str | None] = mapped_column(String(30), unique=True, nullable=True)
+    number: Mapped[str | None] = mapped_column(String(30), nullable=True)
     bill_date: Mapped[date] = mapped_column(Date, index=True)
     customer_id: Mapped[int | None] = mapped_column(ForeignKey("customers.id", ondelete="SET NULL"), nullable=True,
                                                     index=True)

@@ -5,8 +5,9 @@ from app.services import period_service
 
 def test_day_period(client):
     from app.core.database import SessionLocal
+    from app.core.tenant import shop_scope
 
-    with SessionLocal() as db:
+    with shop_scope(1), SessionLocal() as db:   # the test's default shop
         p = period_service.resolve(db, "day", date(2026, 11, 19))
         assert (p.start, p.end) == (date(2026, 11, 19), date(2026, 11, 19))
         assert p.short_label == "19 Nov 2026" and p.label.startswith("Thu, 19 November")

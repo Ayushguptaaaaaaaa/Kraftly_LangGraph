@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.tenant import TenantMixin
 from app.models._base import TimestampMixin, enum_col
 from app.models.design import Design
 from app.models.enums import (
@@ -29,16 +30,19 @@ if TYPE_CHECKING:
     from app.models.category import Category
 
 
-class Setting(Base):
+class Setting(TenantMixin, Base):
+    """Per-shop key/value settings (shop name, business rules, counters)."""
     __tablename__ = "settings"
 
+    # overrides TenantMixin.shop_id: part of the primary key (shop_id, key)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("shops.id", ondelete="CASCADE"), primary_key=True)
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[Any] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
 
-class PurchasePlan(TimestampMixin, Base):
+class PurchasePlan(TenantMixin, TimestampMixin, Base):
     __tablename__ = "purchase_plans"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -70,7 +74,7 @@ class PurchasePlan(TimestampMixin, Base):
     category: Mapped["Category | None"] = relationship("Category")
 
 
-class PurchasePlanItem(Base):
+class PurchasePlanItem(TenantMixin, Base):
     __tablename__ = "purchase_plan_items"
     __table_args__ = (UniqueConstraint("plan_id", "design_id", name="uq_plan_design"),)
 
@@ -96,7 +100,7 @@ class PurchasePlanItem(Base):
     design: Mapped[Design] = relationship()
 
 
-class Job(Base):
+class Job(TenantMixin, Base):
     __tablename__ = "jobs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -112,7 +116,7 @@ class Job(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class InsightRun(Base):
+class InsightRun(TenantMixin, Base):
     __tablename__ = "insight_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -137,7 +141,7 @@ class InsightRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class ChatSession(TimestampMixin, Base):
+class ChatSession(TenantMixin, TimestampMixin, Base):
     __tablename__ = "chat_sessions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -149,7 +153,7 @@ class ChatSession(TimestampMixin, Base):
     )
 
 
-class ChatMessage(Base):
+class ChatMessage(TenantMixin, Base):
     __tablename__ = "chat_messages"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -164,7 +168,7 @@ class ChatMessage(Base):
     session: Mapped[ChatSession] = relationship(back_populates="messages")
 
 
-class AuditLog(Base):
+class AuditLog(TenantMixin, Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(primary_key=True)

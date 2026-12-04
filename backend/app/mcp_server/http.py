@@ -1,7 +1,7 @@
 """Streamable HTTP endpoint for the shop MCP server, mounted at /mcp inside the FastAPI app.
 
-Auth: `Authorization: Bearer <token>` where the token is either MCP_API_KEY (for service-to-service or desktop
-clients) or a normal Kraftly login token (owner or admin). The FastAPI lifespan runs the session manager
+Auth: `Authorization: Bearer <token>` where the token is either a normal Kraftly login token (owner or admin: the
+tools see that user's shop) or MCP_API_KEY plus an `X-Shop-Id` header (service-to-service). The FastAPI lifespan runs the session manager
 (app/main.py). For a public deployment, the SDK's OAuth resource-server support (TokenVerifier + AuthSettings)
 is the next step.
 """
@@ -37,21 +37,28 @@ def reset_manager() -> None:
     _manager = None
 
 
-def _authorized(scope) -> bool:
+def authorized_shop(scope) -> int | None:
+    """The shop this MCP request may read, or None (reject).
+
+    A login token carries its shop. The static MCP_API_KEY (service-to-service) must name the shop in an
+    `X-Shop-Id` header."""
     headers = {k.decode().lower(): v.decode() for k, v in scope.get("headers", [])}
     auth = headers.get("authorization", "")
     token = auth[7:].strip() if auth.lower().startswith("bearer ") else headers.get("x-api-key", "")
     if not token:
-        return False
+        return None
     key = get_settings().MCP_API_KEY.get_secret_value()
     if key and hmac.compare_digest(token, key):
-        return True
+        shop = headers.get("x-shop-id", "")
+        return int(shop) if shop.isdigit() else None
     try:
         from app.core.security import decode_access_token
 
-        return bool(decode_access_token(token).get("sub"))
+        claims = decode_access_token(token)
     except Exception:  # noqa: BLE001
-        return False
+        return None
+    shop = claims.get("shop")
+    return shop if claims.get("sub") and isinstance(shop, int) else None
 
 
 class McpEndpoint:
@@ -60,10 +67,13 @@ class McpEndpoint:
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
             return
-        if not _authorized(scope):
-            body = json.dumps({"error": {"code": "UNAUTHORIZED", "message": "MCP needs a bearer token"}}).encode()
+        shop = authorized_shop(scope)
+        if shop is None:
+            body = json.dumps({"error": {"code": "UNAUTHORIZED",
+                                         "message": "MCP needs a login token, or MCP_API_KEY with X-Shop-Id"}}).encode()
             await send({"type": "http.response.start", "status": 401,
                         "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")]})
             await send({"type": "http.response.body", "body": body})
             return
+        scope.setdefault("state", {})["shop_id"] = shop      # read by the tool handlers (tools.py)
         await get_manager().handle_request(scope, receive, send)

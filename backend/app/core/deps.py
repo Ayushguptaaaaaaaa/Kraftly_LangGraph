@@ -30,8 +30,10 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         raise AppError("TOKEN_EXPIRED", "Your session has expired. Please log in again.", 401) from e
     except jwt.PyJWTError as e:
         raise AppError("UNAUTHORIZED", "Invalid session. Please log in again.", 401) from e
-    user = db.get(User, int(claims.get("sub", 0)))
-    if not user or not user.is_active:
+    if not isinstance(claims.get("shop"), int):      # a token from before shops existed, or a forged one
+        raise AppError("UNAUTHORIZED", "Invalid session. Please log in again.", 401)
+    user = db.get(User, int(claims.get("sub", 0)))   # filtered to the token's shop (TenantMiddleware)
+    if not user or not user.is_active or user.shop_id != claims.get("shop"):
         raise AppError("UNAUTHORIZED", "Account not found or disabled.", 401)
     return user
 

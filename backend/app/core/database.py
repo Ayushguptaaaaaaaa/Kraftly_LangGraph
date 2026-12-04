@@ -15,12 +15,13 @@ from sqlalchemy import MetaData, create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
+from app.core import tenant
 from app.core.config import BACKEND_DIR, get_settings
 
 # Stable constraint names, so Alembic can find and change constraints in later migrations.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
-    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
     "ck": "ck_%(table_name)s_%(constraint_name)s",
     "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
     "pk": "pk_%(table_name)s",
@@ -35,6 +36,7 @@ class Base(DeclarativeBase):
 
 _engine: Engine | None = None
 SessionLocal = sessionmaker(autoflush=False, expire_on_commit=False)
+tenant.install(SessionLocal)   # shop filter, row stamping, row-level-security session variables
 
 
 def _clean(value: Any) -> Any:
@@ -103,6 +105,7 @@ def migrate(revision: str = "head") -> None:
     cfg = alembic_config()
     with get_engine().begin() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": MIGRATION_LOCK_KEY})
+        conn.execute(text("SELECT set_config('app.bypass_rls', 'on', true)"))   # data steps see every shop
         cfg.attributes["connection"] = conn
         command.upgrade(cfg, revision)
 

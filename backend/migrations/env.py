@@ -10,6 +10,7 @@ from __future__ import annotations
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import text
 
 import app.models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.database import Base, get_engine
@@ -42,6 +43,7 @@ def run_migrations_online() -> None:
     if config.config_file_name is not None:
         fileConfig(config.config_file_name)
     with get_engine().connect() as conn:
+        conn.execute(text("SELECT set_config('app.bypass_rls', 'on', true)"))   # data steps see every shop
         _run(conn)
         conn.commit()
 

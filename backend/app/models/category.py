@@ -6,16 +6,18 @@ from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, String, UniqueCons
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.tenant import TenantMixin
 from app.models._base import TimestampMixin
 
 
-class Category(TimestampMixin, Base):
+class Category(TenantMixin, TimestampMixin, Base):
     __tablename__ = "categories"
+    __table_args__ = (UniqueConstraint("shop_id", "name_key"), UniqueConstraint("shop_id", "label_prefix"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60))
-    name_key: Mapped[str] = mapped_column(String(60), unique=True)
-    label_prefix: Mapped[str] = mapped_column(String(5), unique=True)
+    name_key: Mapped[str] = mapped_column(String(60))
+    label_prefix: Mapped[str] = mapped_column(String(5))
     icon: Mapped[str] = mapped_column(String(30), default="other")
     description: Mapped[str | None] = mapped_column(String(300), nullable=True)
     inflation_pct_override: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
@@ -27,7 +29,7 @@ class Category(TimestampMixin, Base):
     )
 
 
-class Subcategory(TimestampMixin, Base):
+class Subcategory(TenantMixin, TimestampMixin, Base):
     __tablename__ = "subcategories"
     __table_args__ = (UniqueConstraint("category_id", "name_key", name="uq_subcategory_name"),)
 

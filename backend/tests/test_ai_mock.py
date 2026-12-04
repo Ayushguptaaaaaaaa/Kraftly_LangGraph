@@ -22,9 +22,10 @@ def test_demo_data_insights_and_chat(api):
     assert k["out_of_stock"] >= 6 and k["low_stock"] >= 5 and k["out_of_stock"] + k["low_stock"] >= 14
     assert k["dead_stock"] >= 10
     from app.core.database import SessionLocal
+    from app.core.tenant import shop_scope
     from app.services import anomaly_service
 
-    with SessionLocal() as db:
+    with shop_scope(1), SessionLocal() as db:   # outside a request: say which shop
         rules = {c["rule"] for c in anomaly_service.candidates(db)}
     assert {"BIG_SALE", "COST_JUMP", "PRICE_BELOW_COST"} <= rules
 

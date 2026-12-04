@@ -32,10 +32,11 @@ def test_instant_answers_while_ai_lock_is_held(api):
 
 def test_intent_routing(api):
     from app.core.database import SessionLocal
+    from app.core.tenant import shop_scope
     from app.services.chat_service import shop_snapshot
 
     api.post("/admin/demo-data", {})
-    with SessionLocal() as db:
+    with shop_scope(1), SessionLocal() as db:   # the test's default shop
         snap = shop_snapshot(db)
     assert instant_answers.answer("What should I restock this month and how much money do I need?", snap).table
     assert instant_answers.answer("Which designs are sold out?", snap).table

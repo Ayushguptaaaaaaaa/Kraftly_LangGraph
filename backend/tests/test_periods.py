@@ -5,7 +5,8 @@ from app.services import period_service
 
 def test_financial_quarters(client):
     from app.core.database import SessionLocal
-    with SessionLocal() as db:
+    from app.core.tenant import shop_scope
+    with shop_scope(1), SessionLocal() as db:   # the test's default shop
         p = period_service.resolve(db, "quarter", date(2027, 1, 15))
         assert (p.start, p.end) == (date(2027, 1, 1), date(2027, 3, 31))
         assert p.short_label == "Q4 FY2026-27"

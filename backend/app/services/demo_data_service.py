@@ -9,7 +9,6 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.core.clock import today as _today
-from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import (
     Bill,
@@ -28,7 +27,8 @@ from app.models import (
     User,
 )
 from app.models.enums import Metal, MovementSource, MovementType, direction
-from app.services import audit_service, data_version_service
+from app.services import audit_service, billing_service, data_version_service
+from app.services.serializers import shop_photo_dir
 
 CATS = [
     # name, prefix, icon, subcategories, count, cost range, metal, purities, rate multiplier
@@ -251,9 +251,9 @@ def load(db: Session, user: User, force: bool = False) -> dict:
 
     db.add_all(movements)
     db.flush()
-    for m in movements:
-        if m.bill is not None:
-            m.bill.number = f"INV-{m.bill.bill_date.year}-{m.bill.id:05d}"
+    bills = sorted({m.bill for m in movements if m.bill is not None}, key=lambda b: (b.bill_date, b.id))
+    for b in bills:
+        b.number = billing_service.next_bill_number(db, b.bill_date)
     audit_service.log(db, user, "DEMO_LOAD", "shop", None, after={"designs": len(designs), "movements": len(movements)})
     ev = data_version_service.bump(db, "shop", "demo_load")
     db.commit()
@@ -275,7 +275,7 @@ def _wipe(db: Session) -> None:
     db.query(Design).delete()
     db.query(Subcategory).delete()
     db.query(Category).delete()
-    folder = get_settings().photo_dir
+    folder = shop_photo_dir()
     if folder.exists():
         for p in folder.iterdir():
             if p.is_file():

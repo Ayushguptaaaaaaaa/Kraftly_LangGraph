@@ -19,11 +19,11 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, role: str) -> tuple[str, datetime]:
+def create_access_token(user_id: int, role: str, shop_id: int) -> tuple[str, datetime]:
     s = get_settings()
     now = datetime.now(UTC)
     exp = now + timedelta(minutes=s.ACCESS_TOKEN_EXPIRE_MINUTES)
-    token = jwt.encode({"sub": str(user_id), "role": role, "iat": now, "exp": exp}, s.JWT_SECRET.get_secret_value(), algorithm=s.JWT_ALGORITHM)
+    token = jwt.encode({"sub": str(user_id), "role": role, "shop": shop_id, "iat": now, "exp": exp}, s.JWT_SECRET.get_secret_value(), algorithm=s.JWT_ALGORITHM)
     return token, exp
 
 

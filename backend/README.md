@@ -28,6 +28,20 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
   under a Postgres advisory lock so two replicas never migrate at once).
 - `test_platform.py` fails if a model change has no migration.
 
+## Shops (multi-tenancy)
+
+One database holds many shops. Every shop table has a `shop_id`, and two walls keep shops apart:
+- **App:** the login token carries the shop (`app/core/tenant.py`); every ORM query is filtered by it automatically and
+  new rows are stamped with it. Code that runs outside a request picks the shop explicitly:
+  `with shop_scope(shop_id):` (or `system_scope()` for work across all shops, e.g. startup clean-up). With no shop
+  in context, ORM queries raise `TenantError` instead of returning every shop's rows.
+- **Database:** PostgreSQL row-level security on every shop table, using `app.shop_id`, which the app sets in each
+  transaction. Connect with a role that is **not** a superuser and has no `BYPASSRLS`, or this wall is off (the app
+  warns at startup).
+
+The first start creates shop 1 from `SHOP_NAME` with the `SEED_*` logins. Scripts take the shop as an option
+(`scripts/simulate_activity.py --shop 2`); the stdio MCP server serves `MCP_SHOP_ID` (default 1).
+
 ## Production settings
 
 `APP_ENV=production` refuses to start with laptop defaults: a short or default `JWT_SECRET`, default seed passwords, the

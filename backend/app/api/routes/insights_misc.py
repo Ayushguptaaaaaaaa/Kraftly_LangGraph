@@ -15,7 +15,7 @@ from app.api.routes.periods import period_dep
 from app.core.database import get_db
 from app.core.deps import CurrentUser
 from app.core.errors import AppError
-from app.core.events import bus
+from app.core.events import bus, shop_topic
 from app.models import User
 from app.schemas.common import In
 from app.services import (
@@ -203,14 +203,15 @@ async def job_events(job_id: str, request: Request, db: Session = Depends(get_db
                 if item["event"] in ("done", "error"):
                     return
         finally:
-            bus.unsubscribe(topic, queue)
+            bus.unsubscribe(queue, topic)
 
     return EventSourceResponse(gen(), ping=15)
 
 
 @router.get("/events/stream", tags=["jobs"])
-async def global_events(request: Request, db: Session = Depends(get_db), _: User = CurrentUser):
-    queue = bus.subscribe("global")
+async def global_events(request: Request, db: Session = Depends(get_db), user: User = CurrentUser):
+    topics = (shop_topic(user.shop_id), "global")    # this shop's changes + shared AI status
+    queue = bus.subscribe(*topics)
     dv = data_version_service.current(db)
     db.close()
 
@@ -227,6 +228,6 @@ async def global_events(request: Request, db: Session = Depends(get_db), _: User
                     continue
                 yield _sse(item["event"], item["data"])
         finally:
-            bus.unsubscribe("global", queue)
+            bus.unsubscribe(queue, *topics)
 
     return EventSourceResponse(gen(), ping=20)

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import threading
 from datetime import date
 
 from sqlalchemy.orm import Session
@@ -33,7 +32,7 @@ def start_run(db: Session, user: User, period_type: str, anchor: date | None) ->
     db.add(run)
     db.commit()
     args = (job.id, run.id, user.id, p.period_type, (anchor or p.start).isoformat())
-    threading.Thread(target=_run_insights, args=args, daemon=True, name=f"insights-{run.id}").start()
+    job_service.run_in_background(_run_insights, *args, name=f"insights-{run.id}")
     return {"job_id": job.id, "run_id": run.id}
 
 

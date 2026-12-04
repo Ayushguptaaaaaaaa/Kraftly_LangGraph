@@ -226,5 +226,12 @@ def test_rag_hybrid_retrieval_and_report_memory(api):
     api.post("/admin/demo-data", {})
     run = api.post("/insights/runs", {}).json()
     _wait(api, run["job_id"])
-    mem = kb.search("insights report headline sold out", k=3, kinds=["report"])
-    assert mem and mem[0].metadata["kind"] == "report"
+    from app.core.tenant import shop_scope
+
+    q = "insights report headline sold out"
+    with shop_scope(1):
+        mem = kb.search(q, k=3, kinds=["report"])
+    assert mem and mem[0].metadata["kind"] == "report" and mem[0].metadata["shop_id"] == 1
+    with shop_scope(2):                                   # another shop never sees this shop's reports
+        assert kb.search(q, k=3, kinds=["report"]) == []
+    assert kb.search(q, k=3, kinds=["report"]) == []      # no shop: shared trade knowledge only

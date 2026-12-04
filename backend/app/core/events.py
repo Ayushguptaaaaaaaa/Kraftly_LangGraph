@@ -1,6 +1,7 @@
 """Thread-safe in-memory pub/sub used for Server-Sent Events.
 
-Topics: "global" (data_changed, job_finished, ai_status) and "job:<id>" (step/tool/done/error).
+Topics: "shop:<id>" (data_changed, job_finished: one shop only), "global" (ai_status: the shared AI models) and
+"job:<id>" (step/tool/done/error).
 publish() may be called from LangGraph worker threads.
 """
 from __future__ import annotations
@@ -23,17 +24,20 @@ class EventBus:
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
-    def subscribe(self, topic: str) -> asyncio.Queue:
+    def subscribe(self, *topics: str) -> asyncio.Queue:
+        """One queue receiving the events of every given topic."""
         q: asyncio.Queue = asyncio.Queue(maxsize=100)
         with self._lock:
-            self._subs[topic].add(q)
+            for topic in topics:
+                self._subs[topic].add(q)
         return q
 
-    def unsubscribe(self, topic: str, q: asyncio.Queue) -> None:
+    def unsubscribe(self, q: asyncio.Queue, *topics: str) -> None:
         with self._lock:
-            self._subs[topic].discard(q)
-            if not self._subs[topic]:
-                self._subs.pop(topic, None)
+            for topic in topics:
+                self._subs[topic].discard(q)
+                if not self._subs[topic]:
+                    self._subs.pop(topic, None)
 
     @staticmethod
     def _put(q: asyncio.Queue, item: dict) -> None:
@@ -69,3 +73,7 @@ class EventBus:
 
 
 bus = EventBus()
+
+
+def shop_topic(shop_id: int) -> str:
+    return f"shop:{shop_id}"

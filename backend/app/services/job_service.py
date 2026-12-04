@@ -13,7 +13,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.clock import now_utc
 from app.core.database import SessionLocal
-from app.core.events import bus
+from app.core.events import bus, shop_topic
+from app.core.tenant import current_shop_id, start_thread
 from app.models import Job
 from app.models.enums import JobStatus, JobType
 
@@ -116,7 +117,7 @@ def finish(job_id: str, result_type: str | None, result_id: int | None, job_type
     _mutate(job_id, fn)
     data = {"status": "SUCCEEDED", "result_type": result_type, "result_id": result_id}
     bus.publish(f"job:{job_id}", "done", data)
-    bus.publish("global", "job_finished", {"job_id": job_id, "type": job_type, "result_id": result_id})
+    _publish_finished({"job_id": job_id, "type": job_type, "result_id": result_id})
 
 
 def fail(job_id: str, message: str, job_type: str) -> None:
@@ -127,7 +128,18 @@ def fail(job_id: str, message: str, job_type: str) -> None:
 
     _mutate(job_id, fn)
     bus.publish(f"job:{job_id}", "error", {"message": message})
-    bus.publish("global", "job_finished", {"job_id": job_id, "type": job_type, "result_id": None, "failed": True})
+    _publish_finished({"job_id": job_id, "type": job_type, "result_id": None, "failed": True})
+
+
+def _publish_finished(data: dict) -> None:
+    shop = current_shop_id()       # job threads run as the shop that started them
+    if shop is not None:
+        bus.publish(shop_topic(shop), "job_finished", data)
+
+
+def run_in_background(target, *args, name: str | None = None) -> None:
+    """Run a job's work in a daemon thread that keeps the current shop."""
+    start_thread(target, *args, name=name)
 
 
 def fail_orphans(db: Session) -> None:

@@ -28,6 +28,7 @@ from sqlalchemy import update  # noqa: E402
 
 from app.core.clock import today as _today  # noqa: E402
 from app.core.database import SessionLocal, migrate  # noqa: E402
+from app.core.tenant import shop_scope  # noqa: E402
 from app.models import Design, StockMovement, User  # noqa: E402
 from app.models.enums import MovementSource, MovementType, Role  # noqa: E402
 from app.services import billing_service, contacts_service, data_version_service, stock_service  # noqa: E402
@@ -75,11 +76,17 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", default=None, help="opening stock date, default 111 days ago")
     ap.add_argument("--seed", type=int, default=11)
+    ap.add_argument("--shop", type=int, default=1, help="shop id to add activity to (default 1)")
     args = ap.parse_args()
+    migrate()
+    with shop_scope(args.shop):
+        simulate(args)
+
+
+def simulate(args: argparse.Namespace) -> None:
     rng = random.Random(args.seed)
     end = _today()
     start = date.fromisoformat(args.start) if args.start else end - timedelta(days=111)
-    migrate()
     db = SessionLocal()
     user = db.query(User).filter(User.role == Role.OWNER).first()
 

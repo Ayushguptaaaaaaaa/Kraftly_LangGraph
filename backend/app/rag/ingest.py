@@ -65,4 +65,5 @@ def report_document(run: Any) -> Document | None:
             f"Customers: {r.get('customers_view', '')} Risks: {r.get('risks', '')}")
     return Document(page_content=text, metadata={
         "source": f"insights-report-{run.id}", "kind": "report", "title": f"Insights report · {run.period_label}",
-        "section": str(run.created_at)[:10], "id": f"report-{run.id}"})
+        "section": str(run.created_at)[:10], "id": f"report-{run.id}",
+        "shop_id": run.shop_id})   # reports are private to their shop; trade knowledge has no shop_id

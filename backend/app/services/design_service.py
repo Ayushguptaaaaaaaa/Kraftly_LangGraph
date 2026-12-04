@@ -13,7 +13,7 @@ from app.core.errors import AppError
 from app.models import Category, Design, StockMovement, Subcategory, User
 from app.models.enums import Metal, MovementSource, MovementType
 from app.services import audit_service, data_version_service, metrics_service, settings_service, stock_service
-from app.services.serializers import design_detail, design_list_item, movement_out, photo_url
+from app.services.serializers import design_detail, design_list_item, movement_out, photo_url, shop_photo_dir
 
 
 def period_service_month_end(start: date) -> date:
@@ -349,11 +349,11 @@ def save_photo(db: Session, user: User, design_id: int, content_type: str, data:
     if len(data) > max_mb * 1024 * 1024:
         raise AppError("FILE_TOO_LARGE", f"Photo must be under {max_mb} MB.", 422)
     _remove_photo_file(d)
-    fname = f"{d.id}_{uuid.uuid4().hex[:8]}.{ext}"
-    folder = get_settings().photo_dir
+    folder = shop_photo_dir()            # one folder per shop: data/photos/shop_<id>/
     folder.mkdir(parents=True, exist_ok=True)
+    fname = f"{d.id}_{uuid.uuid4().hex}.{ext}"
     (folder / fname).write_bytes(data)
-    d.photo_filename = fname
+    d.photo_filename = f"{folder.name}/{fname}"
     audit_service.log(db, user, "UPDATE", "design_photo", d.id)
     ev = data_version_service.bump(db, "design", "photo", d.id)
     db.commit()

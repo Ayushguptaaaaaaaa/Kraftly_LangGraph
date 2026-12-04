@@ -1,10 +1,19 @@
 """Shared dict builders for API responses (keeps field names consistent everywhere)."""
 from __future__ import annotations
 
+from pathlib import Path
+
+from app.core.config import get_settings
+from app.core.tenant import require_shop_id
 from app.models import Category, Design, StockMovement, Subcategory
 from app.models.enums import IN_TYPES
 from app.services.costing_service import money
 from app.services.metrics_service import DesignState
+
+
+def shop_photo_dir() -> Path:
+    """The current shop's photo folder (photo_filename is stored relative to the photos root)."""
+    return get_settings().photo_dir / f"shop_{require_shop_id()}"
 
 
 def photo_url(design: Design) -> str | None:

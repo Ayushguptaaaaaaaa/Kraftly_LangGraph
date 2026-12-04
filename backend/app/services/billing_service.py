@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.clock import now_utc
 from app.core.clock import today as _today
 from app.core.errors import AppError
-from app.models import Bill, Design, StockMovement, User
+from app.models import Bill, Design, Setting, StockMovement, User
 from app.models.enums import MovementSource, MovementType
 from app.services import (
     audit_service,
@@ -29,6 +29,25 @@ from app.services.serializers import photo_url
 money = costing_service.money
 PAYMENT_MODES = ("Cash", "UPI", "Card", "Bank transfer", "Credit")
 
+
+
+def next_bill_number(db: Session, on: date) -> str:
+    """The shop's next invoice number, INV-<year>-<n>: one running series per shop.
+
+    The counter row is locked for the rest of the transaction, so two bills saved at the same moment never get
+    the same number."""
+    row = db.query(Setting).filter(Setting.key == "bill_seq").with_for_update().first()
+    if row is None:
+        row = Setting(key="bill_seq", value=0)
+        db.add(row)
+    n = int(row.value or 0)
+    while True:   # skip numbers already used (bills created before the per-shop counter existed)
+        n += 1
+        number = f"INV-{on.year}-{n:05d}"
+        if not db.query(Bill.id).filter(Bill.number == number).first():
+            break
+    row.value = n
+    return number
 
 def _q2(v) -> Decimal:
     return Decimal(str(v)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -122,7 +141,7 @@ def create_bill(db: Session, user: User | None, data: dict, *, commit: bool = Tr
                 created_by=user.id if user else None)
     db.add(bill)
     db.flush()
-    bill.number = f"INV-{on.year}-{bill.id:05d}"
+    bill.number = next_bill_number(db, on)
 
     # price per piece after discount; any leftover paisa goes on one line so the bill adds up exactly
     nets = [_q2(lp * factor) for _, _, lp in designs]

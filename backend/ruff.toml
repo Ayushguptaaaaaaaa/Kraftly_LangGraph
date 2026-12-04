@@ -4,6 +4,6 @@ target-version = "py312"
 
 [lint]
 select = ["F", "E9", "B", "UP", "I"]
-# UP007/UP038: keep Optional-style unions where they read better; B008: FastAPI Depends() defaults;
+# UP007: keep Optional-style unions where they read better; B008: FastAPI Depends() defaults;
 # UP037: SQLAlchemy relationship forward references stay quoted; UP046: pydantic Generic models keep Generic[T]
-ignore = ["UP007", "UP038", "B008", "UP037", "UP046"]
+ignore = ["UP007", "B008", "UP037", "UP046"]

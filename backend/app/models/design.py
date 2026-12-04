@@ -2,24 +2,25 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.tenant import TenantMixin
 from app.models._base import TimestampMixin, enum_col
 from app.models.category import Category, Subcategory
 from app.models.enums import Metal
 
 
-class Design(TimestampMixin, Base):
+class Design(TenantMixin, TimestampMixin, Base):
     __tablename__ = "designs"
-    __table_args__ = (Index("ix_designs_cat_sub", "category_id", "subcategory_id"),)
+    __table_args__ = (Index("ix_designs_cat_sub", "category_id", "subcategory_id"), UniqueConstraint("shop_id", "label"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="RESTRICT"))
     subcategory_id: Mapped[int | None] = mapped_column(ForeignKey("subcategories.id", ondelete="RESTRICT"), nullable=True)
-    label: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    label: Mapped[str] = mapped_column(String(20), index=True)
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     metal: Mapped[Metal] = mapped_column(enum_col(Metal), default=Metal.GOLD)
