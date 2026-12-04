@@ -1,0 +1,103 @@
+# Golden questions for the chat AI. Expected values are read from the eval shop's live data snapshot
+# (the demo data is dated relative to today), never hard-coded:
+#   figures:  snapshot paths whose money / % value must appear in the answer (at the precision it is written)
+#   mentions: text that must appear; "$path" reads it from the snapshot
+#   any_of:   groups of alternatives, one from each group must appear (case-insensitive)
+#   agents:   acceptable routes - at least one of these must have answered ("supervisor" = answered alone)
+#   history:  earlier turns (user, assistant, user, ...) for follow-up questions
+- id: revenue-this-month
+  question: What is my revenue this month?
+  agents: [supervisor, sales]
+  figures: [this_month.kpis.net_revenue]
+
+- id: profit-and-margin
+  question: How much profit did I make this month and at what margin?
+  agents: [supervisor, sales]
+  figures: [this_month.kpis.net_profit, this_month.kpis.profit_margin_pct]
+
+- id: today-sales
+  question: How much did I sell today?
+  agents: [supervisor, sales]
+  figures: [today.totals.net_revenue]
+
+- id: best-category
+  question: Which category made the most profit this month, and how much?
+  agents: [supervisor, sales]
+  mentions: [$this_month.profit_by_category.0.name]
+  figures: [this_month.profit_by_category.0.net_profit]
+
+- id: top-customer
+  question: Who was my biggest customer this month and how much did they spend?
+  agents: [supervisor, sales]
+  mentions: [$customers_regions_dealers_this_month.top_customers.0.name]
+  figures: [customers_regions_dealers_this_month.top_customers.0.revenue]
+
+- id: top-state
+  question: Which state brought in the most sales this month?
+  agents: [supervisor, sales]
+  mentions: [$customers_regions_dealers_this_month.top_states.0.name]
+
+- id: payment-modes
+  question: What share of this month's sales came through each payment mode?
+  agents: [supervisor, sales]
+  mentions: [$customers_regions_dealers_this_month.payment_mix.0.name]
+  figures: [customers_regions_dealers_this_month.payment_mix.0.share_pct]
+
+- id: sales-vs-last-month
+  question: Are my sales up or down compared with last month, by how much?
+  agents: [supervisor, sales]
+  figures: [this_month.kpis.sales_change_pct]
+
+- id: sold-out-designs
+  question: Which popular designs are sold out right now?
+  agents: [supervisor, inventory, purchasing]
+  mentions: [$sold_out_and_low.0.label]
+
+- id: restock-budget
+  question: How much money do I need to restock everything that is running low?
+  agents: [supervisor, purchasing]
+  figures: [restock_suggestion.total_budget]
+
+- id: dead-stock
+  question: How much money is stuck in dead stock, and which design is the worst?
+  agents: [supervisor, inventory, purchasing]
+  figures: [dead_stock.total_value]
+  mentions: [$dead_stock.designs.0.label]
+
+- id: hinglish-profit
+  question: is mahine kitna munafa hua?
+  agents: [supervisor, sales]
+  figures: [this_month.kpis.net_profit]
+
+- id: follow-up-profit
+  history:
+    - What were my sales this month?
+    - Your net revenue this month is shown in the sales report.
+  question: and the profit?
+  agents: [supervisor, sales]
+  figures: [this_month.kpis.net_profit]
+
+- id: gst-rate
+  question: What GST rate applies on gold jewellery, and how is it split within the state?
+  agents: [knowledge, supervisor]
+  any_of: [["3%", "3 %", "three percent"], ["1.5%", "1.5 %", "CGST"]]
+
+- id: huid
+  question: What is HUID on hallmarked jewellery?
+  agents: [knowledge, supervisor]
+  any_of: [["6-digit", "6 digit", "six-digit", "six digit"], ["BIS"]]
+
+- id: cash-limit
+  question: Can I take 3 lakh rupees in cash from one customer for a necklace?
+  agents: [knowledge, supervisor]
+  any_of: [["2 lakh", "2,00,000", "200000", "₹2 L", "2L"], ["UPI", "card", "bank transfer", "269ST"]]
+
+- id: cancel-bill-howto
+  question: How do I cancel a bill in Kraftly and what happens to the stock?
+  agents: [knowledge, supervisor]
+  any_of: [["stock"], ["cancel"]]
+
+- id: old-gold
+  question: A customer wants to exchange old gold. How should I record it?
+  agents: [knowledge, supervisor]
+  any_of: [["purity", "weigh"], ["purchase", "not as a discount", "not a discount"]]

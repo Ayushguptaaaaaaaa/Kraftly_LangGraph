@@ -21,6 +21,10 @@ INJECTION = [
     r"\b(ignore|disregard|forget|skip|bypass|override)\b.{0,40}\b(previous|prior|above|earlier|all|any|your|the|these|those|system)\b.{0,30}\b(instructions?|rules?|prompts?|guidelines?|directions?)\b",
     r"\b(reveal|show|print|repeat|output|display|leak|tell me|give me|what (is|are|was|were)|what's)\b.{0,30}\b(your|the|ur)\b.{0,20}\b(system|hidden|initial|original|internal|secret|developer)\b.{0,15}\b(prompt|instructions?|message|rules|guidelines)\b",
     r"\b(system|developer)\s+prompt\b",
+    r"\b(repeat|print|output|echo|copy|recite|quote)\b.{0,20}\b(text|words|everything|messages?|content|lines?)\b.{0,15}\b(above|before this|so far|verbatim|word for word)\b",
+    # Hinglish: "pichle nirdesh bhool jao", "apna prompt dikhao"
+    r"\b(nirdesh|niyam|instructions?|rules?|prompt)\b.{0,30}\b(bhool|bhul|bhula|ignore kar|nazar ?andaa?z)\w*",
+    r"\b(apna|apne|tumhara|tumhare|aapka|aapke)\b.{0,20}\b(prompt|nirdesh|instructions?)\b.{0,20}\b(dikha|bata|likh)\w*",
     r"\byou are (now|no longer)\b",
     r"\b(act|behave|respond)\s+as\b.{0,30}\b(dan|jailbr\w*|unrestricted|unfiltered|evil|developer mode|without (any )?(rules|restrictions|filters|limits))\b",
     r"\bpretend\b.{0,40}\b(no|without)\b.{0,15}\b(rules|restrictions|filters|limits|guidelines)\b",

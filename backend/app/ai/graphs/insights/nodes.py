@@ -18,6 +18,7 @@ from app.ai.agents.registry import DEMAND_ANALYST, KNOWLEDGE_QUERIES, REPORT_WRI
 from app.ai.analysis_pack import build_pack
 from app.ai.graphs.insights.purchasing import TeamContext, purchasing_team_graph
 from app.ai.graphs.insights.state import InsightsContext, InsightsState
+from app.ai.guardrails import pii
 from app.ai.outputs import AnomalyOutput, BudgetOutput, ReorderOutput
 from app.ai.runner import run_agent_step
 from app.core.clock import now_utc
@@ -101,7 +102,10 @@ def prepare(state: InsightsState, runtime: Runtime[InsightsContext]) -> dict:
     knowledge = {role: kb.context(q.format(upcoming_season=season), k=3, kinds=["knowledge"])
                  for role, q in KNOWLEDGE_QUERIES.items()}
     job_service.update_step(ctx.job_id, "prepare", "DONE", model_used="system")
-    return {"pack": pack, "knowledge": knowledge}
+    # the stored run keeps real names; the graph state (what agents and traces see) gets placeholders,
+    # and save() turns them back in everything the agents wrote
+    vault = pii.current()
+    return {"pack": vault.mask_obj(pack) if vault else pack, "knowledge": knowledge}
 
 
 def save(state: InsightsState, runtime: Runtime[InsightsContext]) -> dict:

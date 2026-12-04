@@ -102,7 +102,16 @@ class KnowledgeBase:
                                on_error=self._record_error)
 
     def search(self, query: str, k: int | None = None, kinds: list[str] | None = None) -> list[Document]:
-        """Hybrid retrieval. Each document's metadata has source, title, section, kind, score and matched."""
+        """Hybrid retrieval. Each document's metadata has source, title, section, kind, score and matched.
+
+        Not traced while a PII vault is active: past reports hold real customer names (the agents get the
+        retrieved text masked, and that masked prompt is what a trace shows)."""
+        from app.ai import tracing
+        from app.ai.guardrails import pii
+
+        if pii.current() is not None:
+            with tracing.paused():
+                return self.as_retriever(k, kinds).invoke(query)
         return self.as_retriever(k, kinds).invoke(query)
 
     def context(self, query: str, k: int | None = None, kinds: list[str] | None = None) -> str:

@@ -73,6 +73,19 @@ layers off with `GUARD_INPUT`, `GUARD_PII_MASKING` and `GUARD_GROUNDING` (all on
 answered with a fixed reply and don't count toward the plan's daily AI answers. `tests/test_guardrails.py` covers
 each layer and runs the agents with a scripted model to check exactly what the model was sent.
 
+## AI evals and tracing
+
+`evals/`: datasets (`golden.yaml`, `rag.yaml`, `redteam.yaml`), the eval shop harness, metrics with thresholds and
+the runner. `python -m evals.run` runs the offline suites (retrieval and the input screen) and exits 1 if a metric
+is below its threshold, so it can gate CI. `--live` adds the golden questions and the live red team against Gemini
+(`--judge` for an LLM judge, `--langsmith` to log the golden run as an experiment, `--pause` for free-tier rate
+limits). Reports are written to `evals/reports/` (not committed: they contain demo answers).
+
+Tracing: set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` (`LANGSMITH_ENDPOINT` for the EU region). Traces are
+switched on per chat answer / insights run (`app/ai/tracing.py`); prompts and tool results are already masked by the
+PII vault, a last redaction pass runs on every traced input and output, and knowledge-base searches are not traced
+while names are masked. `tests/test_tracing.py` checks the payloads a real LangSmith client would send.
+
 ## Production settings
 
 `APP_ENV=production` refuses to start with laptop defaults: a short or default `JWT_SECRET`, default seed passwords, the

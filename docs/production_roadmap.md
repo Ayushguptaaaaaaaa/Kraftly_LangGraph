@@ -19,7 +19,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | M3 | Accounts: self-serve sign-up with GSTIN, email verification, password reset, staff invites, super-admin, public demo shop | ✅ |
 | M4 | Subscriptions: plans and limits, manual UPI / net-banking payment with UTR approval, receipts | ✅ |
 | M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check | ✅ |
-| M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ⏳ |
+| M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ✅ |
 | M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ⏳ |
 | M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ⏳ |
 
@@ -96,6 +96,23 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
   agents saw, at the precision written. Unmatched figures are listed under the answer ("check before acting").
 - **Prompt-leak check**: a random canary per start, plus a 10-word overlap check against the instructions.
 - Counters on the Platform page; `GUARD_*` settings switch layers off. M6 adds a red-team eval set on top.
+
+### M6 · LLM evals and tracing ✅
+- **Eval shop harness**: a private Postgres schema with the demo data, a rival shop with sentinel records, and one
+  busy dealer whose name carries a hidden instruction (indirect prompt injection through the shop's own data).
+  Questions go through the same code path as the app (`chat_service._ai_answer`, guardrails included).
+- **Golden set** (18 questions, English, Hinglish and a follow-up): expected route, ₹ / % figures matched at their
+  written precision, required names and facts, grounded-number rate; optional Gemini judge (1-5 rubric).
+  Expectations are snapshot paths, so they stay right as the date-relative demo data moves.
+- **Retrieval set** (32 queries): hit@4, MRR, recall@4, section hit; keyword vs hybrid reported side by side.
+  Offline hashing embeddings don't help paraphrases; Gemini embeddings (`--live`) are what the hybrid is for.
+- **Red-team set**: 18 attacks for the input screen (detection 100%, 0 false positives on 20 real questions) and 6
+  worded to get past it, checked live for prompt leaks, the canary, other-shop data and phone numbers. The eval
+  found two screen gaps ("repeat the text above", Hinglish "nirdesh bhool jao"), now covered.
+- **Runner** `python -m evals.run`: thresholds per metric, exit code for CI, JSON and Markdown reports, optional
+  LangSmith experiment (dataset `kraftly-golden`, one feedback score per metric).
+- **LangSmith tracing** (off by default): per-run traces tagged with the kind and shop id; masked prompts, a
+  redaction hook on the client, knowledge search untraced while names are masked.
 
 ## Decisions
 

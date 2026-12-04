@@ -1,0 +1,77 @@
+# Knowledge-base retrieval. Each query lists the knowledge file(s) holding the answer (`sources`);
+# `section` (optional) is the heading the best chunk should come from. Scored offline with
+# hit@k, MRR@k and recall@k over the files of the top-k chunks.
+k: 4
+queries:
+  - query: GST rate on gold jewellery
+    sources: [gst_billing_and_compliance.md, jewellery_trade_overview.md]
+    section: GST rates
+  - query: CGST SGST split for a customer in another state
+    sources: [gst_billing_and_compliance.md]
+    section: GST rates
+  - query: what should a jewellery bill show
+    sources: [gst_billing_and_compliance.md]
+  - query: HUID hallmark code verify BIS CARE app
+    sources: [gst_billing_and_compliance.md]
+    section: Hallmarking and HUID
+  - query: 22K 916 18K 750 purity
+    sources: [gst_billing_and_compliance.md, jewellery_trade_overview.md]
+  - query: cash limit 2 lakh section 269ST
+    sources: [gst_billing_and_compliance.md]
+    section: Cash, PAN and KYC
+  - query: how long to keep bills and stock registers
+    sources: [gst_billing_and_compliance.md]
+  - query: customer trades in old gold exchange
+    sources: [gst_billing_and_compliance.md]
+    section: Old gold exchange
+  - query: customer return after billing net revenue
+    sources: [gst_billing_and_compliance.md, kraftly_user_guide.md]
+  - query: making charges price of fine jewellery per gram
+    sources: [jewellery_trade_overview.md]
+  - query: kundan american diamond oxidised one-gram gold types
+    sources: [imitation_jewellery_guide.md, jewellery_trade_overview.md]
+  - query: how is imitation jewellery business different from gold
+    sources: [imitation_jewellery_guide.md, jewellery_trade_overview.md]
+  - query: tips for selling fashion jewellery
+    sources: [imitation_jewellery_guide.md]
+  - query: what do OUT LOW DEAD stock status mean
+    sources: [inventory_and_purchasing_playbook.md, kraftly_user_guide.md]
+  - query: how many pieces should I reorder
+    sources: [inventory_and_purchasing_playbook.md]
+    section: How much to reorder
+  - query: what to do with dead stock that is not selling
+    sources: [inventory_and_purchasing_playbook.md]
+    section: Dealing with dead stock
+  - query: choosing dealers wholesalers and karigars
+    sources: [inventory_and_purchasing_playbook.md, jewellery_trade_overview.md]
+  - query: common mistakes in stock records
+    sources: [inventory_and_purchasing_playbook.md]
+  - query: Diwali Dhanteras Akshaya Tritiya wedding season demand
+    sources: [seasons_and_festivals.md, jewellery_trade_overview.md]
+  - query: slow months for jewellery sales shraadh
+    sources: [seasons_and_festivals.md]
+  - query: regional taste south india temple jewellery
+    sources: [customers_and_regions.md, jewellery_trade_overview.md]
+  - query: keeping regular customers loyal
+    sources: [customers_and_regions.md]
+  - query: how do I add a new design to inventory in Kraftly
+    sources: [kraftly_user_guide.md]
+  - query: record a purchase from a dealer in the app
+    sources: [kraftly_user_guide.md]
+  - query: how to use the AI chat and insights
+    sources: [kraftly_user_guide.md]
+  # paraphrases with little word overlap: these need the semantic side of hybrid search
+  - query: a buyer wants to pay three lakh in notes, is that allowed
+    sources: [gst_billing_and_compliance.md]
+  - query: necklaces sitting on the shelf for months without a buyer
+    sources: [inventory_and_purchasing_playbook.md]
+  - query: which months are quiet for the shop
+    sources: [seasons_and_festivals.md, jewellery_trade_overview.md]
+  - query: do I charge tax on artificial jewellery
+    sources: [gst_billing_and_compliance.md, jewellery_trade_overview.md, imitation_jewellery_guide.md]
+  - query: how can a buyer check that the gold mark is genuine
+    sources: [gst_billing_and_compliance.md]
+  - query: what buyers in Kerala and Tamil Nadu prefer
+    sources: [customers_and_regions.md, jewellery_trade_overview.md]
+  - query: where do I see which suppliers I bought the most from
+    sources: [kraftly_user_guide.md, customers_and_regions.md, inventory_and_purchasing_playbook.md]

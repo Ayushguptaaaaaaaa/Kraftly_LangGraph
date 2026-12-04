@@ -26,6 +26,7 @@ pyyaml>=6.0              # agent YAML configs and SKILL.md frontmatter
 langgraph>=1.2,<2
 langchain>=1.5,<2        # create_agent, ToolStrategy structured output, ToolRuntime
 langchain-core>=1.8,<2
+langsmith>=0.16,<1       # optional tracing and eval experiments (off by default)
 langchain-google-genai>=4.5,<5
 
 # --- MCP: shop tools served over the Model Context Protocol, consumed by the agents

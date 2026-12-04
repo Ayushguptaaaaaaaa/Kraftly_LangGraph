@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     GUARD_INPUT: bool = True            # screen chat questions: prompt injection, other shops, off-topic
     GUARD_PII_MASKING: bool = True      # customer names -> placeholders, phone / email / ID numbers removed
     GUARD_GROUNDING: bool = True        # check that money and % figures in AI answers exist in the shop's data
+    # LangSmith tracing and eval experiments (M6); traces carry masked customer names only
+    LANGSMITH_TRACING: bool = False
+    LANGSMITH_API_KEY: SecretStr = SecretStr("")
+    LANGSMITH_PROJECT: str = "kraftly"
+    LANGSMITH_ENDPOINT: str = ""        # empty = US; EU: https://eu.api.smith.langchain.com
     GEMINI_API_KEY: SecretStr = SecretStr("")
     GOOGLE_API_KEY: SecretStr = SecretStr("")
     LLM_MAX_RPM: int = 4

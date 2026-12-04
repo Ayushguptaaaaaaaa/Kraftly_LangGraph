@@ -36,3 +36,6 @@ frontend/*.tsbuildinfo
 
 # Third-party catalogue test files (kept local)
 test_data/
+
+# Eval reports (contain demo answers; regenerate with python -m evals.run)
+backend/evals/reports/

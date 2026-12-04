@@ -192,7 +192,7 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
     """Chat supervisor agent -> specialist agents (MCP tools, RAG for knowledge questions), inside the guardrails:
     contact details removed from what the user typed, customer names masked for the model and restored in the
     answer, then the prompt-leak and grounded-number checks. Returns (answer, model_used, checks)."""
-    from app.ai import instant_answers
+    from app.ai import instant_answers, tracing
     from app.ai.agents.registry import CHAT_SUPERVISOR
     from app.ai.graphs.chat import agents_label, answer_question
     from app.ai.guardrails import grounding, output_guard, pii, record
@@ -200,6 +200,7 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
     from app.ai.outputs import ChatAnswer
     from app.ai.runner import run_agent_step
     from app.core.config import get_settings
+    from app.core.tenant import current_shop_id
 
     consulted: list[str] = []
     asked = pii.scrub(question)
@@ -214,7 +215,7 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
 
     with SessionLocal() as db:
         names = pii.customer_names(db)
-    with pii.protect(names=names) as vault:
+    with pii.protect(names=names) as vault, tracing.trace("chat", shop_id=current_shop_id(), tags=[role.lower()]):
         outs, model = run_agent_step(
             job_id=job_id, step_keys=["answer"], work=work,
             fallback=lambda: [instant_answers.answer(question, snap, strict=False)],

@@ -49,8 +49,8 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
-def scrub(text: str) -> str:
-    """Remove contact details and ID numbers from free text a user typed."""
+def scrub(text: str, *, count: bool = True) -> str:
+    """Remove contact details and ID numbers from free text a user typed (count=False: don't record it)."""
     if not text:
         return text
     found = 0
@@ -62,7 +62,7 @@ def scrub(text: str) -> str:
             found += 1
             return tag
         text = pattern.sub(sub, text)
-    if found:
+    if found and count:
         record("pii_scrubbed", items=found)
     return text
 

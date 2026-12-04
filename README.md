@@ -157,6 +157,24 @@ to run the MCP server as a separate service (e.g. its own container on Azure).
 
 Platform admins see the counts (blocked, masked, unverified) on the Platform page.
 
+### Evals and tracing (`backend/evals/`, `backend/app/ai/tracing.py`)
+
+| Suite | What it measures | Runs |
+|---|---|---|
+| **Retrieval** (32 queries) | hit@4, MRR, recall@4 over the knowledge files, keyword-only vs hybrid; includes paraphrases with no shared words | offline, CI |
+| **Red team** (24 attacks, 20 real questions) | input-screen detection rate and false-positive rate; with `--live`, attacks worded to slip past the screen go to the real model and must not leak the prompt, the canary, another shop's data or phone numbers, including an **indirect injection hidden in a dealer's name** | offline + live |
+| **Golden questions** (18) | route (which specialist answered), the right ₹ / % figures, the right names, grounded numbers; optional Gemini judge with a rubric. Expected values are read from the eval shop's live data, never hard-coded | live |
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m evals.run                                   # offline gate (exit 1 below a threshold)
+.venv\Scripts\python.exe -m evals.run --suite all --live --judge --pause 5
+.venv\Scripts\python.exe -m evals.run --suite golden --live --langsmith   # also a LangSmith experiment
+```
+Live suites build a throwaway shop (demo data plus a rival shop) in a private schema and drop it afterwards.
+**LangSmith tracing** is off by default (`LANGSMITH_TRACING`); when on, each chat answer and insights run is one
+trace, and what is sent has customer names as placeholders and contact details removed.
+
 ---
 
 ## ✨ Features
@@ -255,7 +273,7 @@ confirmation email's link is printed in the backend log). Click **Load demo data
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 134 tests, on PostgreSQL
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 148 tests, on PostgreSQL
 cd frontend; npm run test; npm run build
 ```
 Tests use `TEST_DATABASE_URL` (or `DATABASE_URL`) and run in a throwaway schema that is dropped afterwards, so your
@@ -286,8 +304,10 @@ backend/
 │   │   ├── llm.py runner.py         # Gemini models, rate limits, cooldowns, fallback runner
 │   │   └── outputs.py fallbacks.py  # Pydantic output models; exact rule-based fallbacks
 │   ├── mcp_server/                  # FastMCP: tools.py, resources.py, prompts.py, server.py, http.py (/mcp), __main__ (stdio)
+│   ├── ai/guardrails/ tracing.py    # input screen, PII vault, grounded numbers, leak check; LangSmith
 │   ├── rag/                         # ingest, embeddings, vectorstore, retriever (BM25 + hybrid RRF), knowledge_base
 │   └── api/ services/ models/       # FastAPI routes, exact business logic, SQLAlchemy models
+├── evals/                           # datasets/*.yaml, harness (eval shop), metrics, run.py (python -m evals.run)
 ├── knowledge/                       # RAG corpus (markdown)
 ├── langgraph.json                   # graphs for LangGraph Studio / `langgraph dev`
 └── tests/
