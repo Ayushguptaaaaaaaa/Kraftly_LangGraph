@@ -20,7 +20,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 | M4 | Subscriptions: plans and limits, manual UPI / net-banking payment with UTR approval, receipts | ✅ |
 | M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check | ✅ |
 | M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ✅ |
-| M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ⏳ |
+| M7 | Ops readiness: LangGraph Postgres checkpointer, Azure Blob photos, security headers, Dockerfile, CI workflow, legal pages | ✅ |
 | M8 | Simplicity pass (inspired by Invock): one global period picker, one primary button per page, reports hub, unified Parties, item statement, progressive filters, help and first-run checklist, PWA | ⏳ |
 
 ### M1 · PostgreSQL and foundations ✅
@@ -114,6 +114,27 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 - **LangSmith tracing** (off by default): per-run traces tagged with the kind and shop id; masked prompts, a
   redaction hook on the client, knowledge search untraced while names are masked.
 
+### M7 · Ops readiness ✅
+- **Security headers** on every API response (strict CSP, `DENY` framing, `nosniff`, `no-referrer`,
+  `no-store` on `/api`, HSTS in production) and `frontend/public/staticwebapp.config.json` for the web app
+  (CSP, SPA fallback, long-cached assets).
+- **Photos** behind short-lived signed links: Azure Blob Storage with read-only SAS links (production), or the
+  local disk with HMAC-signed links. Links are stable within the hour so browsers can cache them. The old open
+  `/media/photos` folder is gone.
+- **LangGraph Postgres checkpointer**: insights runs save every finished step; after a restart (deploy, scale to
+  zero, crash) the run continues where it stopped instead of failing and spending the AI budget again.
+  The saved state holds masked names only and is deleted when the run is saved.
+- **Daily task** (`python -m app.tasks daily`) for a Container Apps cron job: plan-ending reminders 7 / 3 / 1 days
+  before, at grace and at read-only, each once per period (`shop_notices`, migration 0005); stale checkpoints
+  removed. An in-app timer would not run while the app is scaled to zero.
+- **Legal pages**: Terms of Service, Privacy Policy (DPDP Act 2023: roles, AI processing, sub-processors,
+  retention, rights, grievance officer) and Refund Policy; sign-up needs "I agree" and records the version.
+  These are starting drafts: have them reviewed before taking real customers.
+- **Dockerfile** (non-root, health check, DejaVu fonts for ₹ in PDFs) and **GitHub Actions CI** (lint, tests on
+  Postgres as a non-superuser, offline eval gate, frontend checks, image to GHCR from `main`).
+- **One replica, on purpose**: background jobs and the live-update bus stay in-process. A cross-replica queue and
+  bus would cost more than this size needs; the cron job and checkpointer cover what one replica can't.
+
 ## Decisions
 
 | Topic | Decision |
@@ -128,16 +149,16 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 
 ## Open items and notes
 - **GSTIN** checks cover format and check digit only. Confirm a GSTIN is real on the GST portal before accepting payment.
-- **Background jobs** run in the web process and live updates use an in-process event bus, so run **one replica** until M7.
+- **Background jobs** run in the web process and live updates use an in-process event bus: keep **max replicas = 1**
+  (a decision, see M7). Interrupted insights runs resume from their checkpoints.
 - **Database role**: row-level security does nothing for a superuser or a role with `BYPASSRLS`. On Neon, create a
   separate app role without `BYPASSRLS` (Part 2); the app logs a warning at startup if its role can bypass it.
-- **Photos** are served from `/media/photos` without a login (names are random). M7 moves them to Azure Blob with
-  short-lived links.
-- **Terms and privacy pages** are not linked from sign-up yet (M7 adds them).
+- **Legal pages** are drafts: have a lawyer review them, and fill in `SUPPORT_EMAIL`, `GRIEVANCE_OFFICER` and
+  `LEGAL_JURISDICTION`.
 - **Login role choice** (Owner / Admin cards) is kept as it is; M8 may simplify it to one sign-in.
 - **Cold start**: scale-to-zero means the first request after idle takes about 15–30 s.
 - **Plan prices, limits and trial length** are starting values; set the real ones on the Platform page → Plans.
 - **Payments are checked by hand**: approve only after the reference shows on the bank statement. Razorpay later.
 - **GST on subscriptions**: receipts say "not a tax invoice". Once GST-registered, set `BILLING_SELLER_GSTIN`
   and issue proper tax invoices (a later change).
-- **No reminder emails** before a plan ends yet (needs a scheduler, M7); the in-app banner shows from 7 days before.
+- **Plan reminders** need the daily task scheduled (Part 2: a Container Apps Job); the in-app banner shows from 7 days before.

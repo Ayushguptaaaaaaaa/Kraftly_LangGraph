@@ -175,6 +175,18 @@ Live suites build a throwaway shop (demo data plus a rival shop) in a private sc
 **LangSmith tracing** is off by default (`LANGSMITH_TRACING`); when on, each chat answer and insights run is one
 trace, and what is sent has customer names as placeholders and contact details removed.
 
+### Production operations
+
+| | |
+|---|---|
+| **Container** | `backend/Dockerfile`: slim Python 3.12, non-root, health check, one worker; no secret in the image |
+| **CI** | `.github/workflows/ci.yml`: lint, 160+ tests on PostgreSQL (as a non-superuser role, so row-level security is really tested), the offline AI eval gate, frontend type-check / tests / build, image build; pushes to `main` publish `ghcr.io/<owner>/kraftly-api` |
+| **Durable AI runs** | LangGraph Postgres checkpointer: an insights run interrupted by a restart or scale-to-zero continues from its last finished step |
+| **Photos** | Azure Blob Storage (private container) or local disk, always behind short-lived signed links |
+| **Scheduled work** | `python -m app.tasks daily`, run by a Container Apps cron job: plan-ending reminders (7 / 3 / 1 days, grace, read-only), each sent once; checkpoint clean-up |
+| **Security headers** | strict CSP, no framing, `nosniff`, no-store on API data, HSTS in production; `staticwebapp.config.json` for the web app |
+| **Legal** | Terms, Privacy (DPDP Act) and Refund pages; sign-up records the version the owner agreed to |
+
 ---
 
 ## ✨ Features
@@ -238,7 +250,7 @@ CREATE DATABASE kraftly OWNER kraftly;
 cd backend
 python -m venv .venv                 # Python 3.12 or 3.13 (or: uv venv --python 3.12)
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt      # (or: uv pip install -r requirements.txt)
+pip install -r requirements-dev.txt  # app + test tools (or: uv pip install -r requirements-dev.txt)
 copy .env.example .env               # then set DATABASE_URL and your Gemini API key in .env
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -273,7 +285,7 @@ confirmation email's link is printed in the backend log). Click **Load demo data
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 148 tests, on PostgreSQL
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 170 tests, on PostgreSQL
 cd frontend; npm run test; npm run build
 ```
 Tests use `TEST_DATABASE_URL` (or `DATABASE_URL`) and run in a throwaway schema that is dropped afterwards, so your
@@ -305,8 +317,12 @@ backend/
 │   │   └── outputs.py fallbacks.py  # Pydantic output models; exact rule-based fallbacks
 │   ├── mcp_server/                  # FastMCP: tools.py, resources.py, prompts.py, server.py, http.py (/mcp), __main__ (stdio)
 │   ├── ai/guardrails/ tracing.py    # input screen, PII vault, grounded numbers, leak check; LangSmith
+│   ├── ai/graphs/checkpoints.py     # Postgres checkpointer: resume interrupted insights runs
+│   ├── core/storage.py security_headers.py legal.py   # photos (Blob / disk, signed links), headers, legal
+│   ├── tasks.py                     # python -m app.tasks daily (plan reminders, clean-up)
 │   ├── rag/                         # ingest, embeddings, vectorstore, retriever (BM25 + hybrid RRF), knowledge_base
 │   └── api/ services/ models/       # FastAPI routes, exact business logic, SQLAlchemy models
+├── Dockerfile, requirements-dev.txt # API image; test tools for CI
 ├── evals/                           # datasets/*.yaml, harness (eval shop), metrics, run.py (python -m evals.run)
 ├── knowledge/                       # RAG corpus (markdown)
 ├── langgraph.json                   # graphs for LangGraph Studio / `langgraph dev`

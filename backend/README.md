@@ -9,7 +9,7 @@ shop's tools, and **hybrid RAG** (BM25 + Chroma with Gemini embeddings). Design:
 cd backend
 python -m venv .venv                 # first time only (Python 3.12 or 3.13; or: uv venv --python 3.12)
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt      # first time only (or: uv pip install -r requirements.txt)
+pip install -r requirements-dev.txt  # first time only: app + test tools (or: uv pip install ...)
 copy .env.example .env               # first time only: set DATABASE_URL and GEMINI_API_KEY
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
@@ -86,10 +86,29 @@ switched on per chat answer / insights run (`app/ai/tracing.py`); prompts and to
 PII vault, a last redaction pass runs on every traced input and output, and knowledge-base searches are not traced
 while names are masked. `tests/test_tracing.py` checks the payloads a real LangSmith client would send.
 
+## Operations
+
+- **Docker**: `docker build -t kraftly-api .` then `docker run -p 8000:8000 --env-file .env kraftly-api`. The image
+  sets `APP_ENV=production`, so the production checks below apply. Probes: `/healthz` (process up), `/readyz`
+  (database reachable and migrated).
+- **Photos**: `PHOTO_STORAGE=azure` with `AZURE_STORAGE_CONNECTION_STRING` and a private container
+  (`AZURE_STORAGE_CONTAINER`); the API returns read-only SAS links that expire (`PHOTO_LINK_MINUTES`).
+  `PHOTO_STORAGE=local` keeps them in `PHOTO_DIR`, served at `/media/photos/...` only with a valid signature.
+- **Durable insights runs** (`GRAPH_CHECKPOINTS`, on by default): each step is saved in the `checkpoint*` tables
+  (managed by LangGraph, ignored by Alembic). At start-up, runs a stopped server left half-done continue from their
+  last step; checkpoints are deleted once a run is saved.
+- **Daily task**: `python -m app.tasks daily [--dry-run]` sends plan reminders (once per period, recorded in
+  `shop_notices`) and removes stale checkpoints. Run it from a scheduled job (e.g. Azure Container Apps Job,
+  cron `30 3 * * *` = 09:00 IST) with the same image and settings as the API.
+- **Legal**: `SUPPORT_EMAIL`, `GRIEVANCE_OFFICER` and `LEGAL_JURISDICTION` fill in the Terms / Privacy / Refund pages
+  (`GET /auth/legal`). Change `LEGAL_VERSION` in `app/core/legal.py` whenever their text changes.
+- **One replica**: background jobs and live updates run in the web process. Keep max replicas at 1.
+
 ## Production settings
 
 `APP_ENV=production` refuses to start with laptop defaults: a short or default `JWT_SECRET`, default seed passwords, the
-development database password, localhost in `CORS_ORIGINS`, or `LLM_MOCK_MODE=true`. Set `LOG_FORMAT=json` for one JSON
+development database password, localhost in `CORS_ORIGINS`, `LLM_MOCK_MODE=true`, local photo storage, or no
+`SUPPORT_EMAIL`. Set `LOG_FORMAT=json` for one JSON
 log line per event; every request gets an `X-Request-ID` that appears in its log lines.
 
 ## Test

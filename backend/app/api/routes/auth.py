@@ -63,6 +63,7 @@ class SignupIn(In):
     city: str = Field(min_length=1, max_length=80)
     pincode: str = Field(min_length=6, max_length=6)
     state: str | None = Field(default=None, max_length=60)
+    accept_terms: bool = False          # the Terms of Service and Privacy Policy (required)
 
 
 class TokenIn(In):
@@ -107,6 +108,14 @@ def options():
     """What the landing page may offer."""
     s = get_settings()
     return {"signup_enabled": s.SIGNUP_ENABLED, "demo_enabled": s.DEMO_SHOP_ENABLED}
+
+
+@router.get("/legal")
+def legal():
+    """Who runs Kraftly, for the Terms, Privacy and Refund pages (public)."""
+    from app.core.legal import details
+
+    return details()
 
 
 @router.get("/gstin-check")

@@ -99,6 +99,11 @@ def alembic_config():
     return cfg
 
 
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    """What Alembic manages: not the LangGraph checkpointer's own tables (app/ai/graphs/checkpoints.py)."""
+    return not (type_ == "table" and name.startswith("checkpoint"))
+
+
 def migrate(revision: str = "head") -> None:
     """Apply pending Alembic migrations (idempotent; safe with several replicas)."""
     from alembic import command

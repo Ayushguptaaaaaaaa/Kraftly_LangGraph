@@ -1,6 +1,6 @@
 // Sign-up with GSTIN, email confirmation, forgot / reset password and accepting a staff invite.
 // Same look as the login page: the brand panel on the left, one simple form on the right.
-import { Alert, Anchor, Badge, Box, Button, Group, Loader, PasswordInput, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Box, Button, Checkbox, Group, Loader, PasswordInput, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { IconArrowLeft, IconBuildingStore, IconCircleCheck, IconInfoCircle, IconKey, IconMailCheck, IconUserPlus } from "@tabler/icons-react";
@@ -60,7 +60,7 @@ export function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [gst, setGst] = useState<GstinCheck | null>(null);
   const form = useForm({
-    initialValues: { shop_name: "", gstin: "", address: "", city: "", pincode: "", phone: "", owner_name: "", email: "", password: "" },
+    initialValues: { shop_name: "", gstin: "", address: "", city: "", pincode: "", phone: "", owner_name: "", email: "", password: "", accept_terms: false },
     validate: {
       shop_name: (v) => (v.trim() ? null : "Enter your shop's name"),
       gstin: (v) => (v.trim().length === 15 ? null : "A GSTIN has 15 characters"),
@@ -71,6 +71,7 @@ export function SignupPage() {
       owner_name: (v) => (v.trim() ? null : "Enter your name"),
       email: (v) => (/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(v.trim()) ? null : "Enter a valid email"),
       password: passwordRule,
+      accept_terms: (v) => (v ? null : "Please agree to continue"),
     },
   });
   const gstin = form.values.gstin.replace(/[\s-]/g, "").toUpperCase();
@@ -123,6 +124,11 @@ export function SignupPage() {
           <TextInput label="Your name" autoComplete="name" {...form.getInputProps("owner_name")} />
           <TextInput label="Email" autoComplete="email" type="email" description="You'll sign in with this. We send a link to confirm it." {...form.getInputProps("email")} />
           <PasswordInput label="Password" autoComplete="new-password" description={PASSWORD_HINT} {...form.getInputProps("password")} />
+          <Checkbox
+            mt={4} color="gold"
+            label={<>I agree to the <Anchor component={Link} to="/terms" target="_blank" size="sm">Terms of Service</Anchor>, <Anchor component={Link} to="/privacy" target="_blank" size="sm">Privacy Policy</Anchor> and <Anchor component={Link} to="/refunds" target="_blank" size="sm">Refund Policy</Anchor></>}
+            {...form.getInputProps("accept_terms", { type: "checkbox" })}
+          />
           <ErrorAlert error={error} />
           <Button type="submit" size="md" loading={loading} fullWidth color="gold" mt="xs">Create my shop account</Button>
           <Text size="sm" c="dimmed" ta="center">

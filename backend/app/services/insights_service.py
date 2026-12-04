@@ -39,7 +39,8 @@ def start_run(db: Session, user: User, period_type: str, anchor: date | None) ->
     return {"job_id": job.id, "run_id": run.id}
 
 
-def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anchor: str) -> None:
+def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anchor: str,
+                  resume: bool = False) -> None:
     from app.ai import tracing
     from app.ai.graphs.insights import run_insights
     from app.ai.guardrails import pii
@@ -55,7 +56,8 @@ def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anch
             # customer names stay out of every prompt, tool result and trace
             with pii.protect(names=names), tracing.trace("insights", shop_id=current_shop_id(),
                                                           tags=[f"period-{period_type.lower()}"]):
-                run_insights(run_id, job_id, user_id, period_type, anchor)  # LangGraph supervisor + specialists
+                # LangGraph supervisor + specialists (resume: continue from the last saved step)
+                run_insights(run_id, job_id, user_id, period_type, anchor, resume=resume)
             job_service.finish(job_id, "insight_run", run_id, JobType.INSIGHTS_RUN.value)
         except Exception as e:  # noqa: BLE001
             log.exception("Insights run failed")
@@ -65,6 +67,34 @@ def _run_insights(job_id: str, run_id: int, user_id: int, period_type: str, anch
                     run.status = RunStatus.FAILED
                     db.commit()
             job_service.fail(job_id, f"Insights could not be generated: {str(e)[:200]}", JobType.INSIGHTS_RUN.value)
+
+
+def resume_interrupted(db: Session) -> set[str]:
+    """At start-up: insights runs a stopped server left half-done continue from their last saved step (one
+    background thread each, in the run's shop). Returns their job ids so they are not marked failed."""
+    from app.ai.graphs import checkpoints
+    from app.core.tenant import shop_scope, system_scope
+
+    if not checkpoints.enabled():
+        return set()
+    resumed: set[str] = set()
+    with system_scope():
+        runs = db.query(InsightRun).filter(InsightRun.status == RunStatus.RUNNING).all()
+        todo = [(r.shop_id, r.id, r.job_id, r.created_by, r.period_type.lower(), r.period_start.isoformat())
+                for r in runs]
+    for shop_id, run_id, job_id, user_id, period_type, anchor in todo:
+        try:
+            if not checkpoints.pending(run_id):
+                continue
+        except Exception as e:  # noqa: BLE001
+            log.warning("Could not read checkpoints of run %s: %s", run_id, e)
+            continue
+        log.info("Resuming insights run %s (shop %s) from its last saved step", run_id, shop_id)
+        with shop_scope(shop_id):
+            job_service.run_in_background(_run_insights, job_id, run_id, user_id, period_type, anchor, True,
+                                          name=f"insights-{run_id}-resume")
+        resumed.add(job_id)
+    return resumed
 
 
 def run_out(db: Session, run: InsightRun) -> dict:

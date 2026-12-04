@@ -5,6 +5,7 @@ import type { User } from "./api/types";
 import { AppLayout } from "./layouts/AppLayout";
 import LandingPage from "./pages/LandingPage";
 import { AcceptInvitePage, ForgotPasswordPage, ResetPasswordPage, SignupPage, VerifyEmailPage } from "./pages/AuthPages";
+import { PrivacyPage, RefundPage, TermsPage } from "./pages/legal/LegalPages";
 import LoginPage from "./pages/LoginPage";
 import { useAuth } from "./stores";
 
@@ -62,6 +63,9 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/invite" element={<AcceptInvitePage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/refunds" element={<RefundPage />} />
       <Route
         path="/app"
         element={

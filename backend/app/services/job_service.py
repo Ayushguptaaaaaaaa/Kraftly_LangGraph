@@ -142,17 +142,22 @@ def run_in_background(target, *args, name: str | None = None) -> None:
     start_thread(target, *args, name=name)
 
 
-def fail_orphans(db: Session) -> None:
-    """Jobs left running when the server stopped can never finish."""
+def fail_orphans(db: Session, keep: set[str] | None = None) -> None:
+    """Jobs left running when the server stopped can never finish (except `keep`: insights runs resumed from
+    their checkpoints)."""
     from app.models import ChatMessage, InsightRun
     from app.models.enums import MessageStatus, RunStatus
 
+    keep = keep or set()
     for job in db.query(Job).filter(Job.status.in_([JobStatus.QUEUED, JobStatus.RUNNING])).all():
+        if job.id in keep:
+            continue
         job.status = JobStatus.FAILED
         job.error = "Server restarted"
         job.finished_at = now_utc()
     for run in db.query(InsightRun).filter(InsightRun.status == RunStatus.RUNNING).all():
-        run.status = RunStatus.FAILED
+        if run.job_id not in keep:
+            run.status = RunStatus.FAILED
     for msg in db.query(ChatMessage).filter(ChatMessage.status == MessageStatus.PENDING).all():
         msg.status = MessageStatus.FAILED
         msg.content = "This answer was interrupted. Please ask again."

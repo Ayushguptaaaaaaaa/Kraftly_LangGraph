@@ -176,6 +176,11 @@ export default function LandingPage() {
         <Text size="xs" c="dimmed" mt="xl">
           Each shop's data is private to that shop.
         </Text>
+        <Group gap="md" mt={6}>
+          <Anchor component={Link} to="/terms" size="xs" c="dimmed">Terms</Anchor>
+          <Anchor component={Link} to="/privacy" size="xs" c="dimmed">Privacy</Anchor>
+          <Anchor component={Link} to="/refunds" size="xs" c="dimmed">Refunds</Anchor>
+        </Group>
       </Stack>
     </SimpleGrid>
   );

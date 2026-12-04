@@ -74,9 +74,19 @@ class Settings(BaseSettings):
     BILLING_SELLER_NAME: str = "Kraftly"     # on payment receipts
     BILLING_SELLER_ADDRESS: str = ""
     BILLING_SELLER_GSTIN: str = ""       # only if you are GST-registered (receipts are not tax invoices)
+    # --- legal pages (Terms, Privacy, Refunds): who runs Kraftly and how to reach them
+    SUPPORT_EMAIL: str = ""              # shown on the legal pages; also the grievance contact (DPDP Act)
+    GRIEVANCE_OFFICER: str = ""          # name of the person who handles privacy complaints
+    LEGAL_JURISDICTION: str = ""         # city for the courts clause, e.g. Jaipur, Rajasthan
 
+    # --- design photos: local disk (development) or Azure Blob Storage, always behind short-lived signed links
+    PHOTO_STORAGE: Literal["local", "azure"] = "local"
     PHOTO_DIR: str = "./data/photos"
     MAX_PHOTO_MB: int = 3
+    PHOTO_LINK_MINUTES: int = 60          # links stay valid this long after the current hour ends
+    AZURE_STORAGE_CONNECTION_STRING: SecretStr = SecretStr("")
+    AZURE_STORAGE_CONTAINER: str = "photos"        # a private container (no anonymous access)
+    API_PUBLIC_URL: str = ""              # the API's public address, for local photo links (empty = same site)
 
     # PostgreSQL only, e.g. postgresql+psycopg://kraftly:secret@localhost:5432/kraftly
     # (Neon: add ?sslmode=require). The schema is managed by Alembic migrations.
@@ -110,6 +120,7 @@ class Settings(BaseSettings):
     LLM_MOCK_MODE: bool = False
 
     # --- LangGraph agents
+    GRAPH_CHECKPOINTS: bool = True        # save each insights step in Postgres; resume interrupted runs at start
 
     # --- RAG (hybrid: BM25 keyword + Chroma vector search, fused with reciprocal rank fusion)
     EMBEDDING_MODEL: str = "models/gemini-embedding-001"
@@ -184,6 +195,8 @@ class Settings(BaseSettings):
             problems.append("EMAIL_BACKEND must be acs (console only prints emails to the log)")
         elif not (self.EMAIL_FROM and self.ACS_CONNECTION_STRING.get_secret_value()):
             problems.append("EMAIL_FROM and ACS_CONNECTION_STRING are needed for EMAIL_BACKEND=acs")
+        if not self.SUPPORT_EMAIL:
+            problems.append("SUPPORT_EMAIL is needed: the Terms and Privacy pages give it as the contact")
         if self.BILLING_ENABLED and not self.UPI_ID:
             problems.append("UPI_ID is needed to take subscription payments (or BILLING_ENABLED=false)")
         if not self.APP_BASE_URL.startswith("https://"):
@@ -194,6 +207,10 @@ class Settings(BaseSettings):
             problems.append("CORS_ORIGINS must list only your public site (no localhost)")
         if self.LLM_MOCK_MODE:
             problems.append("LLM_MOCK_MODE must be false")
+        if self.PHOTO_STORAGE == "local":
+            problems.append("PHOTO_STORAGE must be azure (a container's disk is wiped on every restart)")
+        elif not self.AZURE_STORAGE_CONNECTION_STRING.get_secret_value():
+            problems.append("AZURE_STORAGE_CONNECTION_STRING is needed for PHOTO_STORAGE=azure")
         if self.MCP_HTTP_ENABLED:
             key = self.MCP_API_KEY.get_secret_value()
             if key and len(key) < 32:

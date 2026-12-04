@@ -23,7 +23,7 @@ def make_gstin(n: int, state: str = "27") -> str:
 def signup_body(n: int = 1, **over) -> dict:
     return {"shop_name": f"Lakshmi Jewellers {n}", "owner_name": "Ramesh Soni", "email": f"owner{n}@example.com",
             "phone": "98765 43210", "password": PASSWORD, "gstin": make_gstin(n), "address": "12 Johari Bazaar",
-            "city": "jaipur", "pincode": "302003", **over}
+            "city": "jaipur", "pincode": "302003", "accept_terms": True, **over}
 
 
 def last_link(path: str) -> str:
@@ -108,6 +108,7 @@ def test_signup_verify_then_sign_in_with_email(client):
     ({"email": "not-an-email"}, "email", "VALIDATION_ERROR"),
     ({"phone": "12345"}, "phone", "VALIDATION_ERROR"),
     ({"pincode": "012345"}, "pincode", "VALIDATION_ERROR"),
+    ({"accept_terms": False}, "accept_terms", "VALIDATION_ERROR"),
 ])
 def test_signup_rejects_bad_details(client, override, field, code):
     r = client.post("/api/v1/auth/signup", json=signup_body(**override))

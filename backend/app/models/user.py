@@ -28,3 +28,6 @@ class User(TenantMixin, TimestampMixin, Base):
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Kraftly staff who look after all shops (set with scripts/make_platform_admin.py)
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # the Terms / Privacy version the user agreed to at sign-up (frontend/src/pages/legal)
+    terms_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

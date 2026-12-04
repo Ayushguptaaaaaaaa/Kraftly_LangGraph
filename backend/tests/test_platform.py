@@ -12,11 +12,12 @@ def test_migrations_match_models(client):
     from alembic.autogenerate import compare_metadata
     from alembic.runtime.migration import MigrationContext
 
-    from app.core.database import Base, current_revision, get_engine, head_revision
+    from app.core.database import Base, current_revision, get_engine, head_revision, include_object
 
     assert current_revision() == head_revision()
     with get_engine().connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
+        opts = {"compare_type": True, "include_object": include_object}
+        diff = compare_metadata(MigrationContext.configure(conn, opts=opts), Base.metadata)
     assert diff == []
 
 
@@ -41,7 +42,10 @@ SAFE = dict(
     SEED_ADMIN_PASSWORD="Admin-pass-2026!", DATABASE_URL="postgresql+psycopg://app:pw@db.example.com/kraftly",
     CORS_ORIGINS=["https://kraftly.example.com"], LLM_MOCK_MODE=False, EMAIL_BACKEND="acs",
     EMAIL_FROM="DoNotReply@example.azurecomm.net", ACS_CONNECTION_STRING=SecretStr("endpoint=https://x/;accesskey=y"),
-    APP_BASE_URL="https://kraftly.example.com", UPI_ID="kraftly@okbank", _env_file=None,
+    APP_BASE_URL="https://kraftly.example.com", UPI_ID="kraftly@okbank", PHOTO_STORAGE="azure",
+    SUPPORT_EMAIL="support@kraftly.example.com",
+    AZURE_STORAGE_CONNECTION_STRING=SecretStr("DefaultEndpointsProtocol=https;AccountName=x;AccountKey=eA==;"),
+    _env_file=None,
 )
 
 
@@ -59,6 +63,9 @@ def test_production_settings_accepted_when_safe():
     ({"ACS_CONNECTION_STRING": SecretStr("")}, "ACS_CONNECTION_STRING"),
     ({"APP_BASE_URL": "http://localhost:5173"}, "APP_BASE_URL"),
     ({"UPI_ID": ""}, "UPI_ID"),
+    ({"PHOTO_STORAGE": "local"}, "PHOTO_STORAGE"),
+    ({"SUPPORT_EMAIL": ""}, "SUPPORT_EMAIL"),
+    ({"AZURE_STORAGE_CONNECTION_STRING": SecretStr("")}, "AZURE_STORAGE_CONNECTION_STRING"),
 ])
 def test_production_settings_rejected(override, problem):
     """Each unsafe setting is named in the problems list."""

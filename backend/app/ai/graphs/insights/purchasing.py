@@ -51,7 +51,8 @@ def build_purchasing_team():
     g.add_edge(START, "procurement_planner")
     g.add_edge("procurement_planner", "cost_accountant")
     g.add_edge("cost_accountant", END)
-    return g.compile(name="purchasing_team")
+    # the whole team is one step of the insights graph: it is not checkpointed on its own
+    return g.compile(name="purchasing_team", checkpointer=False)
 
 
 purchasing_team_graph = build_purchasing_team()

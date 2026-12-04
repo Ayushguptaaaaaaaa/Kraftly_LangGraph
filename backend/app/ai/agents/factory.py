@@ -93,7 +93,11 @@ def render_messages(spec: AgentSpec, inputs: dict[str, Any], knowledge: str | No
 
 
 def create_specialist(spec: AgentSpec, llm, tools: list[BaseTool], system_prompt: SystemMessage | str, **kwargs):
-    """A LangChain agent (compiled LangGraph graph) for this spec, with typed structured output."""
+    """A LangChain agent (compiled LangGraph graph) for this spec, with typed structured output.
+
+    checkpointer=False: one agent run is one step of the outer graph, so it is never checkpointed on its own
+    (inside a durable insights run it would otherwise inherit the run's Postgres checkpointer)."""
+    kwargs.setdefault("checkpointer", False)
     return create_agent(llm, tools, system_prompt=system_prompt, response_format=ToolStrategy(spec.output),
                         name=spec.agent, **kwargs)
 

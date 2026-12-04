@@ -9,11 +9,13 @@ psycopg[binary]>=3.2,<4   # PostgreSQL driver
 alembic>=1.14,<2         # database migrations (backend/migrations)
 azure-communication-email>=1.0,<2   # sign-up / password-reset emails (EMAIL_BACKEND=acs)
 segno>=1.6,<2            # UPI payment QR codes (subscriptions)
+azure-storage-blob>=12.19,<13   # design photos in Blob Storage with SAS links (PHOTO_STORAGE=azure)
 pydantic>=2.7,<3
 pydantic-settings>=2.3
 bcrypt>=4.1
 pyjwt>=2.8
 python-multipart>=0.0.9
+httpx>=0.27
 sse-starlette>=2.1
 openpyxl>=3.1
 python-dateutil>=2.9
@@ -24,6 +26,7 @@ pyyaml>=6.0              # agent YAML configs and SKILL.md frontmatter
 
 # --- AI: LangGraph multi-agent orchestration on LangChain components
 langgraph>=1.2,<2
+langgraph-checkpoint-postgres>=3.0,<4   # durable insights runs (resume after a restart)
 langchain>=1.5,<2        # create_agent, ToolStrategy structured output, ToolRuntime
 langchain-core>=1.8,<2
 langsmith>=0.16,<1       # optional tracing and eval experiments (off by default)
@@ -38,7 +41,3 @@ langchain-text-splitters>=1.0,<2
 langchain-chroma>=1.0,<2
 chromadb>=1.0,<2
 rank-bm25>=0.2
-
-# --- tests
-pytest>=8
-httpx>=0.27

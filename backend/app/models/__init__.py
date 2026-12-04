@@ -1,5 +1,5 @@
 from app.models.auth_token import AuthToken
-from app.models.billing import Payment, Plan
+from app.models.billing import Payment, Plan, ShopNotice
 from app.models.category import Category, Subcategory
 from app.models.design import Design
 from app.models.misc import (
@@ -35,6 +35,7 @@ __all__ = [
     "PurchasePlanItem",
     "Setting",
     "Shop",
+    "ShopNotice",
     "StockMovement",
     "Subcategory",
     "User",

@@ -28,7 +28,7 @@ from app.models import (
 )
 from app.models.enums import Metal, MovementSource, MovementType, direction
 from app.services import audit_service, billing_service, data_version_service
-from app.services.serializers import shop_photo_dir
+from app.services.serializers import shop_photo_prefix
 
 CATS = [
     # name, prefix, icon, subcategories, count, cost range, metal, purities, rate multiplier
@@ -275,14 +275,9 @@ def _wipe(db: Session) -> None:
     db.query(Design).delete()
     db.query(Subcategory).delete()
     db.query(Category).delete()
-    folder = shop_photo_dir()
-    if folder.exists():
-        for p in folder.iterdir():
-            if p.is_file():
-                try:
-                    p.unlink()
-                except OSError:
-                    pass
+    from app.core.storage import photos
+
+    photos().delete_prefix(shop_photo_prefix())
 
 
 def reset(db: Session, user: User) -> dict:

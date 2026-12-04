@@ -23,6 +23,7 @@ from app.core.clock import now_utc
 from app.core.config import get_settings
 from app.core.database import system_session
 from app.core.errors import AppError
+from app.core.legal import LEGAL_VERSION
 from app.core.security import hash_link_token, hash_password, new_link_token, verify_password
 from app.core.tenant import current_shop_id, shop_scope
 from app.models import AuthToken, Shop, User
@@ -162,11 +163,14 @@ class Signup:
     city: str
     pincode: str
     state: str | None = None
+    accept_terms: bool = False
 
 
 def signup(db: Session, data: Signup) -> dict:
     if not get_settings().SIGNUP_ENABLED:
         raise AppError("SIGNUP_CLOSED", "New sign-ups are paused right now. Please try again later.", 403)
+    if not data.accept_terms:
+        raise _field_error("accept_terms", "Please agree to the Terms of Service and Privacy Policy to continue.")
     email = check_email(data.email)
     gstin = check_gstin(data.gstin)
     phone = check_phone(data.phone)
@@ -196,8 +200,9 @@ def signup(db: Session, data: Signup) -> dict:
         shop = create_shop(db, data.shop_name, [owner], details, commit=False)
         with shop_scope(shop.id):
             user = db.query(User).filter(User.email == email).one()
+            user.terms_version, user.terms_accepted_at = LEGAL_VERSION, now_utc()
             token = _new_link(db, TokenPurpose.VERIFY_EMAIL, email, user=user)
-            audit_service.log(db, user, "SIGNUP", "shop", shop.id)
+            audit_service.log(db, user, "SIGNUP", "shop", shop.id, after={"terms_version": LEGAL_VERSION})
             db.commit()
     except IntegrityError as e:            # someone signed up with the same GSTIN / email a moment ago
         db.rollback()

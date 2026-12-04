@@ -58,3 +58,15 @@ class Payment(TenantMixin, Base):
     period_start: Mapped[date | None] = mapped_column(Date, nullable=True)
     period_end: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ShopNotice(TenantMixin, Base):
+    """A reminder the daily task has sent (plan ending soon, grace, expired): each one goes out once per period."""
+    __tablename__ = "shop_notices"
+    __table_args__ = (Index("uq_shop_notices_once", "shop_id", "kind", "period_key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30))            # ends_7d / ends_3d / ends_1d / grace / expired
+    period_key: Mapped[str] = mapped_column(String(20))      # the end date it is about (a new period resets it)
+    sent_to: Mapped[int] = mapped_column(Integer, default=0)  # how many addresses it went to
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

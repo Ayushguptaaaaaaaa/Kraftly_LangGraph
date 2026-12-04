@@ -101,5 +101,8 @@ def startup(db: Session) -> None:
     for shop_id in all_shop_ids(db):
         with shop_scope(shop_id):
             settings_service.seed(db)
+    from app.services import insights_service
+
+    resumed = insights_service.resume_interrupted(db)
     with system_scope():
-        job_service.fail_orphans(db)
+        job_service.fail_orphans(db, keep=resumed)

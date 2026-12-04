@@ -6,13 +6,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.core.config import export_ai_env, get_settings
 from app.core.database import SessionLocal, get_engine, migrate
 from app.core.errors import install_error_handlers
 from app.core.events import bus
 from app.core.logging import RequestContextMiddleware, setup_logging
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tenant import TenantMiddleware, system_scope
 
 settings = get_settings()
@@ -32,7 +32,8 @@ def startup_tasks() -> None:
     from app.services import shop_service
 
     check_settings()
-    get_settings().photo_dir.mkdir(parents=True, exist_ok=True)
+    if get_settings().PHOTO_STORAGE == "local":
+        get_settings().photo_dir.mkdir(parents=True, exist_ok=True)
     get_engine()
     if get_settings().DB_MIGRATE_ON_START:
         migrate()
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
         allow_credentials=False,
     )
     app.add_middleware(TenantMiddleware)          # the shop of the signed-in user, for the whole request
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
 
@@ -115,8 +117,11 @@ def create_app() -> FastAPI:
 
         # MCP server for external clients (Claude Desktop, VS Code, MCP Inspector): POST/GET/DELETE /mcp
         app.router.routes.append(Route("/mcp", endpoint=McpEndpoint(), methods=["GET", "POST", "DELETE"]))
-    settings.photo_dir.mkdir(parents=True, exist_ok=True)
-    app.mount("/media/photos", StaticFiles(directory=str(settings.photo_dir)), name="photos")
+    if settings.PHOTO_STORAGE == "local":           # Azure photos are served by Blob Storage (SAS links)
+        from app.api.routes.media import media
+
+        settings.photo_dir.mkdir(parents=True, exist_ok=True)
+        app.include_router(media)
     return app
 
 
