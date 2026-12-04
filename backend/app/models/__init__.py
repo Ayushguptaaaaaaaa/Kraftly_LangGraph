@@ -1,3 +1,4 @@
+from app.models.auth_token import AuthToken
 from app.models.category import Category, Subcategory
 from app.models.design import Design
 from app.models.misc import (
@@ -17,6 +18,7 @@ from app.models.user import User
 
 __all__ = [
     "AuditLog",
+    "AuthToken",
     "Bill",
     "Customer",
     "Dealer",

@@ -160,6 +160,7 @@ to run the MCP server as a separate service (e.g. its own container on Azure).
 | 🤖 **AI insights report** | LangGraph hub-and-spoke: a supervisor + 6 specialist agents: conclusion, actions, what sells, who buys and from where, stock risks, entries to check, purchase budget. |
 | 💬 **AI accountant chat** | Instant answers for common questions; a supervisor agent asks specialist agents (MCP tools, RAG with sources) and writes the answer. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
+| 🔐 **Self-serve accounts** | Shops sign up with their GSTIN, confirm their email, invite staff, reset passwords. A public demo shop and a platform-admin view. |
 | 🏪 **Many shops, one app** | Every shop's data is kept apart twice: by the app on every query and by PostgreSQL row-level security. |
 | 🔌 **MCP server** | Use the shop's tools and knowledge from Claude Desktop, VS Code or any MCP client. |
 | 🛟 **Free-tier friendly** | Per-model rate limits, cooldowns on 429/503, Gemini primary → fallback → exact rule-based answers. |
@@ -222,7 +223,8 @@ npm run dev
 ```
 
 ### 4. Open the app
-**http://localhost:5173** → Owner `owner` / `owner`, Admin `admin` / `admin`. Click **Load demo data** for a 12-month sample shop.
+**http://localhost:5173** → Owner `owner` / `owner`, Admin `admin` / `admin`, or **Create your shop account** (the
+confirmation email's link is printed in the backend log). Click **Load demo data** for a 12-month sample shop.
 
 ### 5. Use the MCP server from an MCP client
 * **HTTP:** `POST http://localhost:8000/mcp` with `Authorization: Bearer <a Kraftly login token>` (or `MCP_API_KEY` plus `X-Shop-Id: <shop id>`).
@@ -239,7 +241,7 @@ npm run dev
 ## 🧪 Tests
 
 ```powershell
-cd backend; .venv\Scripts\python.exe -m pytest -q     # 62 tests, on PostgreSQL
+cd backend; .venv\Scripts\python.exe -m pytest -q     # 87 tests, on PostgreSQL
 cd frontend; npm run test; npm run build
 ```
 Tests use `TEST_DATABASE_URL` (or `DATABASE_URL`) and run in a throwaway schema that is dropped afterwards, so your

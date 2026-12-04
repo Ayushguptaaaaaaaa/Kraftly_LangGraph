@@ -58,7 +58,21 @@ def authorized_shop(scope) -> int | None:
     except Exception:  # noqa: BLE001
         return None
     shop = claims.get("shop")
-    return shop if claims.get("sub") and isinstance(shop, int) else None
+    if not (str(claims.get("sub", "")).isdigit() and isinstance(shop, int)):
+        return None
+    return shop if _login_still_valid(int(claims["sub"]), shop, claims.get("ver", 0)) else None
+
+
+def _login_still_valid(user_id: int, shop_id: int, version: int) -> bool:
+    """Same rules as the web app: active user of an active shop, not signed out since (password reset etc.)."""
+    from app.core.database import system_session
+    from app.models import Shop, User
+
+    with system_session() as s:
+        user = s.get(User, user_id)
+        shop = s.get(Shop, shop_id)
+        return bool(user and shop and user.shop_id == shop_id and user.is_active and shop.is_active
+                    and user.token_version == version)
 
 
 class McpEndpoint:

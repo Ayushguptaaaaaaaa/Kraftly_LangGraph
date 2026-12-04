@@ -46,6 +46,20 @@ class Settings(BaseSettings):
     SEED_ADMIN_USERNAME: str = "admin"
     SEED_ADMIN_PASSWORD: str = "admin"
 
+    SEED_DEFAULT_SHOP: bool = True       # first start creates SHOP_NAME with the SEED_* logins (off in the cloud)
+
+    # --- accounts: self-serve sign-up, email links, demo shop
+    APP_BASE_URL: str = "http://localhost:5173"   # the web app's address, used in email links
+    SIGNUP_ENABLED: bool = True
+    DEMO_SHOP_ENABLED: bool = False      # a public demo shop anyone can open from the landing page
+    DEMO_RESET_HOURS: int = 24           # the demo shop is reloaded with fresh demo data this often
+    EMAIL_BACKEND: Literal["console", "acs"] = "console"   # console = print emails to the log (development)
+    EMAIL_FROM: str = ""                 # ACS sender, e.g. DoNotReply@<your-domain>.azurecomm.net
+    ACS_CONNECTION_STRING: SecretStr = SecretStr("")      # Azure Communication Services
+    EMAIL_TOKEN_HOURS: int = 48          # email verification and staff invite links
+    RESET_TOKEN_MINUTES: int = 60        # password reset links
+    AUTH_RATE_LIMIT_PER_MINUTE: int = 10  # login / sign-up / reset attempts per client address
+
     PHOTO_DIR: str = "./data/photos"
     MAX_PHOTO_MB: int = 3
 
@@ -136,10 +150,18 @@ class Settings(BaseSettings):
         secret = self.JWT_SECRET.get_secret_value()
         if secret in WEAK_SECRETS or len(secret) < 32:
             problems.append("JWT_SECRET must be a random value of at least 32 characters")
-        for name in ("SEED_OWNER_PASSWORD", "SEED_ADMIN_PASSWORD"):
-            value = getattr(self, name)
-            if value in WEAK_SECRETS or len(value) < 12:
-                problems.append(f"{name} must be at least 12 characters and not a default")
+        if self.SEED_DEFAULT_SHOP:
+            for name in ("SEED_OWNER_PASSWORD", "SEED_ADMIN_PASSWORD"):
+                value = getattr(self, name)
+                if value in WEAK_SECRETS or len(value) < 12:
+                    problems.append(f"{name} must be at least 12 characters and not a default "
+                                    "(or SEED_DEFAULT_SHOP=false)")
+        if self.EMAIL_BACKEND == "console":
+            problems.append("EMAIL_BACKEND must be acs (console only prints emails to the log)")
+        elif not (self.EMAIL_FROM and self.ACS_CONNECTION_STRING.get_secret_value()):
+            problems.append("EMAIL_FROM and ACS_CONNECTION_STRING are needed for EMAIL_BACKEND=acs")
+        if not self.APP_BASE_URL.startswith("https://"):
+            problems.append("APP_BASE_URL must be your public https:// address (used in email links)")
         if "kraftly:kraftly@" in self.DATABASE_URL:
             problems.append("DATABASE_URL still uses the development password")
         if any("localhost" in o or "127.0.0.1" in o for o in self.CORS_ORIGINS):

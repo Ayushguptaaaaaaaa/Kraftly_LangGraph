@@ -10,7 +10,31 @@ export type Decision = "PENDING" | "APPROVED" | "REJECTED";
 export type PlanStatus = "DRAFT" | "SUBMITTED" | "DECIDED" | "RECEIVED";
 export type PeriodType = "day" | "month" | "quarter" | "custom";
 
-export interface User { id: number; username: string; display_name: string; role: Role }
+export interface ShopRef { id: number; name: string; is_demo: boolean; gstin: string | null }
+export interface User {
+  id: number; username: string; display_name: string; role: Role;
+  email?: string | null; is_platform_admin?: boolean; shop?: ShopRef;
+}
+export interface Ok { ok: boolean; message: string }
+export interface AuthOptions { signup_enabled: boolean; demo_enabled: boolean }
+export interface GstinCheck { valid: boolean; message: string | null; state: string | null; pan: string | null }
+export interface InviteInfo { shop_name: string; email: string; display_name: string; role: Role }
+export interface TeamMember {
+  id: number; display_name: string; username: string; email: string | null; role: Role; is_active: boolean;
+  last_login_at: string | null;
+}
+export interface TeamInvite { id: number; email: string; display_name: string | null; role: Role; expires_at: string; created_at: string }
+export interface Team { members: TeamMember[]; invites: TeamInvite[] }
+export interface PlatformShop {
+  id: number; name: string; gstin: string | null; city: string | null; state: string | null; phone: string | null;
+  email: string | null; is_active: boolean; is_demo: boolean; created_at: string; users: number;
+  last_login_at: string | null; designs: number; bills: number;
+  owner: { name: string; email: string | null; verified: boolean } | null;
+}
+export interface PlatformShops {
+  items: PlatformShop[];
+  stats: { shops: number; active: number; new_this_week: number; unverified: number };
+}
 export interface LoginResponse { access_token: string; token_type: string; expires_at: string; user: User }
 
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }

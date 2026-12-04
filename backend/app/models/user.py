@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, Integer, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -21,3 +21,10 @@ class User(TenantMixin, TimestampMixin, Base):
     display_name: Mapped[str] = mapped_column(String(100))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # sign-up accounts log in with their email; the first shop's seeded users only have a username
+    email: Mapped[str | None] = mapped_column(String(254), unique=True, nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # part of every login token: bumping it (password reset, deactivation) signs the user out everywhere
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Kraftly staff who look after all shops (set with scripts/make_platform_admin.py)
+    is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

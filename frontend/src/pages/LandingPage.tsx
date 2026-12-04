@@ -1,8 +1,12 @@
-import { Box, Group, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
-import { IconBrain, IconChartLine, IconChevronRight, IconCrown, IconMessageChatbot, IconShield } from "@tabler/icons-react";
+import { Anchor, Box, Button, Group, SimpleGrid, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconBrain, IconChartLine, IconChevronRight, IconCrown, IconMessageChatbot, IconPlayerPlay, IconShield } from "@tabler/icons-react";
 import { motion } from "motion/react";
-import type { ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
+import { api, errorMessage } from "../api/client";
+import type { AuthOptions, LoginResponse } from "../api/types";
+import { useAuth } from "../stores";
 
 const SPARKLES = [
   { top: "12%", left: "14%", d: 0 }, { top: "22%", left: "78%", d: 1.2 }, { top: "38%", left: "8%", d: 2.1 },
@@ -101,6 +105,25 @@ function RoleCard({ icon, color, title, subtitle, onClick, delay }: {
 
 export default function LandingPage() {
   const navigate = useNavigate();
+  const setAuth = useAuth((s) => s.setAuth);
+  const [options, setOptions] = useState<AuthOptions | null>(null);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    api<AuthOptions>("/auth/options").then(setOptions).catch(() => setOptions(null));
+  }, []);
+  const openDemo = async () => {
+    setOpening(true);
+    try {
+      const res = await api<LoginResponse>("/auth/demo", { method: "POST" });
+      setAuth(res.access_token, res.expires_at, res.user, false);
+      notifications.show({ color: "gold", title: "Welcome to the demo shop ✨", message: "Look around: everything here is sample data." });
+      navigate("/app");
+    } catch (e) {
+      notifications.show({ color: "red", message: errorMessage(e) });
+    } finally {
+      setOpening(false);
+    }
+  };
   return (
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing={0} mih="100vh">
       <BrandPanel />
@@ -131,8 +154,27 @@ export default function LandingPage() {
             delay={0.23}
           />
         </Stack>
+        {(options?.signup_enabled || options?.demo_enabled) && (
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.31 }}>
+            <Stack gap="sm" mt="xl" maw={480}>
+              {options.signup_enabled && (
+                <Text size="sm">
+                  New to Kraftly?{" "}
+                  <Anchor component={Link} to="/signup" fw={650}>
+                    Create your shop account →
+                  </Anchor>
+                </Text>
+              )}
+              {options.demo_enabled && (
+                <Button variant="light" color="gold" leftSection={<IconPlayerPlay size={16} />} loading={opening} onClick={openDemo} w="fit-content">
+                  Try the live demo, no sign-up
+                </Button>
+              )}
+            </Stack>
+          </motion.div>
+        )}
         <Text size="xs" c="dimmed" mt="xl">
-          Demo version · Data stays on this computer
+          Each shop's data is private to that shop.
         </Text>
       </Stack>
     </SimpleGrid>

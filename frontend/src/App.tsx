@@ -4,6 +4,7 @@ import { api } from "./api/client";
 import type { User } from "./api/types";
 import { AppLayout } from "./layouts/AppLayout";
 import LandingPage from "./pages/LandingPage";
+import { AcceptInvitePage, ForgotPasswordPage, ResetPasswordPage, SignupPage, VerifyEmailPage } from "./pages/AuthPages";
 import LoginPage from "./pages/LoginPage";
 import { useAuth } from "./stores";
 
@@ -20,6 +21,7 @@ const BillDetailPage = lazy(() => import("./pages/sales/BillDetailPage"));
 const PlanDetailPage = lazy(() => import("./pages/plans/PlanDetailPage"));
 const ReportsPage = lazy(() => import("./pages/reports/ReportsPage"));
 const SettingsPage = lazy(() => import("./pages/settings/SettingsPage"));
+const PlatformPage = lazy(() => import("./pages/platform/PlatformPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -54,6 +56,11 @@ export default function App() {
       <Route path="/" element={token ? <Navigate to="/app" replace /> : <LandingPage />} />
       <Route path="/login/owner" element={<LoginPage role="OWNER" />} />
       <Route path="/login/admin" element={<LoginPage role="ADMIN" />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/invite" element={<AcceptInvitePage />} />
       <Route
         path="/app"
         element={
@@ -75,6 +82,7 @@ export default function App() {
         <Route path="purchase-plans/:planId" element={<PlanDetailPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="platform" element={<PlatformPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

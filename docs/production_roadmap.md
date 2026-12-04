@@ -16,7 +16,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
 |---|---|---|
 | M1 | PostgreSQL, Alembic migrations, configuration hardening | ✅ |
 | M2 | Multi-tenancy: one database, every row belongs to a shop; Postgres row-level security | ✅ |
-| M3 | Accounts: self-serve sign-up with GSTIN, email verification, password reset, staff invites, super-admin, public demo shop | ⏳ |
+| M3 | Accounts: self-serve sign-up with GSTIN, email verification, password reset, staff invites, super-admin, public demo shop | ✅ |
 | M4 | Subscriptions: plans and limits, manual UPI / net-banking payment with UTR approval, receipts | ⏳ |
 | M5 | LLM guardrails: prompt-injection and topic screening, PII masking, grounded-number check, per-shop AI quotas | ⏳ |
 | M6 | LLM evals and tracing: LangSmith, golden question set, RAG retrieval metrics, red-team set | ⏳ |
@@ -47,6 +47,25 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
   stdio: `MCP_SHOP_ID`), photos (`photos/shop_<id>/`) and live updates (one event topic per shop) are all per shop.
 - A disabled shop cannot log in. `tests/test_tenancy.py` checks all of this with two shops.
 
+### M3 · Accounts ✅
+- **Sign-up** (`/signup`): shop name, GSTIN, address, city, PIN code, mobile, owner name, email, password. The GSTIN is
+  checked live (format, state code, check digit) and is unique: one account per GSTIN. The state comes from the GSTIN.
+- **Email confirmation**: sign-up accounts can't sign in until they open the link (48 h). Owners sign in with
+  their email (the first shop's seeded users keep their usernames).
+- **Passwords**: forgot / reset by email link (60 min, single use), change password in Settings, sign out on all
+  devices. A reset or change ends every other session (`token_version` in the login token).
+- **Staff invites** (Settings → Team): the owner invites by email; staff choose a password and sign in with the
+  Admin login. The owner can switch staff off (signed out at once) and cancel invites.
+- **Platform admin** (`scripts/make_platform_admin.py <email>`): a Platform page with every shop, its GSTIN,
+  owner, usage and last sign-in, and suspend / re-activate. M4 adds payment approval here.
+- **Public demo shop** (`DEMO_SHOP_ENABLED`): "Try the live demo" on the landing page, no sign-up. Sample data,
+  refilled every 24 h. Account and destructive actions are switched off there.
+- **Email**: printed to the log in development; Azure Communication Services in production (`EMAIL_BACKEND=acs`).
+  Email links store only a SHA-256 hash of their token. "Forgot password" never reveals whether an email exists.
+- **Rate limits**: 10 login / sign-up / reset attempts per minute per address (in-process, one replica).
+- Production refuses to start with `EMAIL_BACKEND=console`, a non-https `APP_BASE_URL`, or default seed passwords
+  (unless `SEED_DEFAULT_SHOP=false`).
+
 ## Decisions
 
 | Topic | Decision |
@@ -66,5 +85,7 @@ Status: ✅ done · 🔄 in progress · ⏳ not started
   separate app role without `BYPASSRLS` (Part 2); the app logs a warning at startup if its role can bypass it.
 - **Photos** are served from `/media/photos` without a login (names are random). M7 moves them to Azure Blob with
   short-lived links.
+- **Terms and privacy pages** are not linked from sign-up yet (M7 adds them).
+- **Login role choice** (Owner / Admin cards) is kept as it is; M8 may simplify it to one sign-in.
 - **Cold start**: scale-to-zero means the first request after idle takes about 15–30 s.
 - **Prices and limits** for each plan are needed before M4.

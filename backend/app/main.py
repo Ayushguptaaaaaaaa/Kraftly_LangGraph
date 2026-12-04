@@ -82,7 +82,10 @@ async def lifespan(_: FastAPI):
 
 
 def create_app() -> FastAPI:
+    from app.core import ratelimit
+
     settings = get_settings()
+    ratelimit.reset()
     docs = settings.API_DOCS_ENABLED and not settings.is_production
     app = FastAPI(
         title=settings.APP_NAME, version=settings.APP_VERSION, lifespan=lifespan,

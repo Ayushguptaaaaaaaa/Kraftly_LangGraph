@@ -51,13 +51,14 @@ def _row(db: Session, key: str) -> Setting | None:
     return db.query(Setting).filter(Setting.key == key).first()   # the current shop's row (tenant filter)
 
 
-def seed(db: Session, overrides: dict[str, Any] | None = None) -> None:
+def seed(db: Session, overrides: dict[str, Any] | None = None, commit: bool = True) -> None:
     """Add any missing default settings for the current shop."""
     existing = {row.key for row in db.query(Setting.key).all()}
     for key, value in {**defaults(), **(overrides or {})}.items():
         if key not in existing:
             db.add(Setting(key=key, value=value))
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def get(db: Session, key: str) -> Any:
@@ -85,6 +86,8 @@ def set_value(db: Session, key: str, value: Any, user: User | None = None) -> No
         row.updated_by = user.id
 
 
+PROFILE_KEYS = {"shop_name", "shop_gstin"}
+
 _RULES = {
     "inflation_pct_global": (0, 50),
     "default_min_stock": (0, 1000),
@@ -110,7 +113,43 @@ def update(db: Session, user: User, patch: dict[str, Any]) -> dict[str, Any]:
             raise AppError("VALIDATION_ERROR", "quarter_system must be FINANCIAL or CALENDAR", 422)
         if key in ("shop_name", "owner_name"):
             value = str(value).strip()[:80] or defaults()[key]
-        if key in ("shop_address", "shop_phone", "shop_gstin"):
+        if key in ("shop_address", "shop_phone"):
             value = str(value).strip()[:200]
+        if key == "shop_gstin":
+            value = _sync_gstin(db, str(value))
+        if key == "shop_name":
+            _shop(db).name = value
         set_value(db, key, value, user)
     return patch
+
+
+def _shop(db: Session):
+    from app.core.tenant import require_shop_id
+    from app.models import Shop
+
+    return db.get(Shop, require_shop_id())
+
+
+def _sync_gstin(db: Session, value: str) -> str:
+    """The GSTIN on bills is the shop's registered GSTIN: check it and keep both in step (unique per shop)."""
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services.account_service import check_gstin
+
+    value = value.strip()
+    shop = _shop(db)
+    if not value:
+        if shop.gstin:
+            raise AppError("VALIDATION_ERROR", "The GSTIN can't be removed.", 422,
+                           {"fields": {"shop_gstin": "The GSTIN can't be removed."}})
+        return ""
+    gstin = check_gstin(value)
+    if gstin != shop.gstin:
+        shop.gstin = gstin
+        try:
+            with db.begin_nested():
+                db.flush()
+        except IntegrityError as e:
+            raise AppError("GSTIN_TAKEN", "Another Kraftly shop is registered with this GSTIN.", 409,
+                           {"fields": {"shop_gstin": "Another Kraftly shop is registered with this GSTIN."}}) from e
+    return gstin

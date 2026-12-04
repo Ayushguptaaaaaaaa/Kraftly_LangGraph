@@ -10,6 +10,7 @@ import type { Settings } from "../../api/types";
 import { PageHeader, SectionCard } from "../../components/ui";
 import { celebrate } from "../../lib/confetti";
 import { useAuth } from "../../stores";
+import { AccountCard, TeamCard } from "./AccountCards";
 
 function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
   return <Box w={10} h={10} style={{ borderRadius: "50%", background: ok ? "#2f9e44" : warn ? "#f08c00" : "#e03131" }} />;
@@ -18,6 +19,7 @@ function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
 export default function SettingsPage() {
   const navigate = useNavigate();
   const owner = useAuth((s) => s.user?.role === "OWNER");
+  const demo = useAuth((s) => !!s.user?.shop?.is_demo);
   const { data } = useSettings();
   const { data: ai } = useAiStatus();
   const { data: dash } = useDashboard();
@@ -29,7 +31,11 @@ export default function SettingsPage() {
 
   const dirty = form && data && JSON.stringify(form) !== JSON.stringify(data);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
-  const save = () => form && update.mutateAsync(form).then(() => notifications.show({ color: "teal", message: "Settings saved" })).catch((e) => notifications.show({ color: "red", message: errorMessage(e) }));
+  const changed = () => {
+    if (!form || !data) return {};
+    return Object.fromEntries(Object.entries(form).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(data[k as keyof Settings])));
+  };
+  const save = () => form && update.mutateAsync(changed()).then(() => notifications.show({ color: "teal", message: "Settings saved" })).catch((e) => notifications.show({ color: "red", message: errorMessage(e) }));
   const hasDesigns = (dash?.kpis.total_designs ?? 0) > 0;
   const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "");
 
@@ -42,12 +48,12 @@ export default function SettingsPage() {
             <Stack>
               <SectionCard title="Shop profile" icon={<IconBuildingStore size={18} />}>
                 <Stack>
-                  <TextInput label="Shop name" value={form.shop_name} onChange={(e) => set("shop_name", e.currentTarget.value)} maxLength={80} />
+                  <TextInput label="Shop name" value={form.shop_name} onChange={(e) => set("shop_name", e.currentTarget.value)} maxLength={80} disabled={demo} />
                   <TextInput label="Owner name" value={form.owner_name} onChange={(e) => set("owner_name", e.currentTarget.value)} maxLength={80} />
                   <TextInput label="Address (on bills)" value={form.shop_address ?? ""} onChange={(e) => set("shop_address", e.currentTarget.value)} maxLength={200} />
                   <Group grow>
                     <TextInput label="Phone (on bills)" value={form.shop_phone ?? ""} onChange={(e) => set("shop_phone", e.currentTarget.value)} maxLength={30} />
-                    <TextInput label="GSTIN" value={form.shop_gstin ?? ""} onChange={(e) => set("shop_gstin", e.currentTarget.value.toUpperCase())} maxLength={20} />
+                    <TextInput label="GSTIN" value={form.shop_gstin ?? ""} onChange={(e) => set("shop_gstin", e.currentTarget.value.toUpperCase())} maxLength={20} disabled={demo} />
                     <NumberInput label="GST on bills" suffix="%" min={0} max={28} decimalScale={2} value={form.gst_pct ?? 3} onChange={(v) => set("gst_pct", Number(v) || 0)} />
                   </Group>
                 </Stack>
@@ -86,6 +92,8 @@ export default function SettingsPage() {
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 6 }}>
             <Stack>
+              <AccountCard />
+              <TeamCard />
               <SectionCard title="AI status" icon={<IconRobot size={18} />}>
                 {ai ? (
                   <Stack gap="sm">
@@ -131,7 +139,7 @@ export default function SettingsPage() {
                       </Tooltip>
                     </Group>
                   </Paper>
-                  {owner && (
+                  {owner && !demo && (
                     <Paper p="md" radius="md" style={{ border: "1px solid var(--mantine-color-red-4)" }}>
                       <Group justify="space-between" wrap="wrap">
                         <Box maw={360}>

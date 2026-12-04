@@ -39,7 +39,9 @@ def test_secrets_are_masked():
 SAFE = dict(
     APP_ENV="production", JWT_SECRET=SecretStr("x" * 40), SEED_OWNER_PASSWORD="Owner-pass-2026!",
     SEED_ADMIN_PASSWORD="Admin-pass-2026!", DATABASE_URL="postgresql+psycopg://app:pw@db.example.com/kraftly",
-    CORS_ORIGINS=["https://kraftly.example.com"], LLM_MOCK_MODE=False, _env_file=None,
+    CORS_ORIGINS=["https://kraftly.example.com"], LLM_MOCK_MODE=False, EMAIL_BACKEND="acs",
+    EMAIL_FROM="DoNotReply@example.azurecomm.net", ACS_CONNECTION_STRING=SecretStr("endpoint=https://x/;accesskey=y"),
+    APP_BASE_URL="https://kraftly.example.com", _env_file=None,
 )
 
 
@@ -53,8 +55,12 @@ def test_production_settings_accepted_when_safe():
     ({"DATABASE_URL": "postgresql+psycopg://kraftly:kraftly@localhost/kraftly"}, "DATABASE_URL"),
     ({"CORS_ORIGINS": ["http://localhost:5173"]}, "CORS_ORIGINS"),
     ({"LLM_MOCK_MODE": True}, "LLM_MOCK_MODE"),
+    ({"EMAIL_BACKEND": "console"}, "EMAIL_BACKEND"),
+    ({"ACS_CONNECTION_STRING": SecretStr("")}, "ACS_CONNECTION_STRING"),
+    ({"APP_BASE_URL": "http://localhost:5173"}, "APP_BASE_URL"),
 ])
 def test_production_settings_rejected(override, problem):
+    """Each unsafe setting is named in the problems list."""
     problems = Settings(**{**SAFE, **override}).production_problems()
     assert any(problem in p for p in problems)
 

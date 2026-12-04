@@ -6,6 +6,12 @@ class Role(StrEnum):
     ADMIN = "ADMIN"
 
 
+class TokenPurpose(StrEnum):
+    VERIFY_EMAIL = "VERIFY_EMAIL"
+    RESET_PASSWORD = "RESET_PASSWORD"
+    INVITE = "INVITE"
+
+
 class Metal(StrEnum):
     GOLD = "GOLD"
     SILVER = "SILVER"

@@ -138,8 +138,12 @@ def get_settings_route(db: Session = Depends(get_db), _: User = CurrentUser):
 
 
 @router.patch("/settings", tags=["settings"])
-def patch_settings(body: SettingsPatch, db: Session = Depends(get_db), user: User = CurrentUser):
-    settings_service.update(db, user, body.model_dump(exclude_unset=True))
+def patch_settings(body: SettingsPatch, request: Request, db: Session = Depends(get_db), user: User = CurrentUser):
+    patch = body.model_dump(exclude_unset=True)
+    if request.state.shop.is_demo and set(patch) & settings_service.PROFILE_KEYS:
+        raise AppError("DEMO_SHOP", "The demo shop's name and GSTIN can't be changed. Create your own free account "
+                       "to set up your shop.", 403)
+    settings_service.update(db, user, patch)
     ev = data_version_service.bump(db, "settings", "update")
     db.commit()
     data_version_service.publish(ev)

@@ -5,8 +5,8 @@ import { IconArrowLeft, IconCrown, IconInfoCircle, IconShield } from "@tabler/ic
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { api, ApiError } from "../api/client";
-import type { LoginResponse, Role } from "../api/types";
+import { api, ApiError, errorMessage } from "../api/client";
+import type { LoginResponse, Ok, Role } from "../api/types";
 import { useAuth } from "../stores";
 import { BrandPanel } from "./LandingPage";
 
@@ -16,7 +16,7 @@ export default function LoginPage({ role }: { role: Role }) {
   const navigate = useNavigate();
   const location = useLocation();
   const setAuth = useAuth((s) => s.setAuth);
-  const [error, setError] = useState<{ message: string; mismatch?: boolean } | null>(null);
+  const [error, setError] = useState<{ message: string; mismatch?: boolean; unverified?: string } | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const showHint = import.meta.env.VITE_SHOW_DEMO_HINT === "true";
@@ -25,10 +25,15 @@ export default function LoginPage({ role }: { role: Role }) {
   const form = useForm({
     initialValues: { username: "", password: "", remember: true },
     validate: {
-      username: (v) => (v.trim() ? null : "Please enter your username"),
+      username: (v) => (v.trim() ? null : "Please enter your email or username"),
       password: (v) => (v ? null : "Please enter your password"),
     },
   });
+
+  const resend = (email: string) =>
+    api<Ok>("/auth/resend-verification", { method: "POST", body: { email } })
+      .then((r) => notifications.show({ color: "teal", message: r.message }))
+      .catch((e) => notifications.show({ color: "red", message: errorMessage(e) }));
 
   const submit = form.onSubmit(async (v) => {
     setLoading(true);
@@ -44,7 +49,11 @@ export default function LoginPage({ role }: { role: Role }) {
       navigate(from && from.startsWith("/app") ? from : "/app", { replace: true });
     } catch (e) {
       const err = e as ApiError;
-      setError({ message: err.message, mismatch: err.code === "ROLE_MISMATCH" });
+      setError({
+        message: err.message,
+        mismatch: err.code === "ROLE_MISMATCH",
+        unverified: err.code === "EMAIL_NOT_VERIFIED" ? String(err.details?.email ?? v.username.trim()) : undefined,
+      });
       setShakeKey((k) => k + 1);
     } finally {
       setLoading(false);
@@ -78,13 +87,24 @@ export default function LoginPage({ role }: { role: Role }) {
             </Text>
             <form onSubmit={submit} noValidate>
               <Stack gap="md">
-                <TextInput label="Username" autoComplete="username" size="md" data-autofocus autoFocus {...form.getInputProps("username")} />
+                <TextInput label="Email or username" autoComplete="username" size="md" data-autofocus autoFocus {...form.getInputProps("username")} />
                 <PasswordInput label="Password" autoComplete="current-password" size="md" {...form.getInputProps("password")} />
-                <Checkbox label="Remember me on this computer" {...form.getInputProps("remember", { type: "checkbox" })} />
+                <Group justify="space-between" wrap="nowrap">
+                  <Checkbox label="Remember me on this computer" {...form.getInputProps("remember", { type: "checkbox" })} />
+                  <Anchor component={Link} to="/forgot-password" size="sm">Forgot password?</Anchor>
+                </Group>
                 {error && (
                   <div key={shakeKey} className="shake">
                     <Alert color="red" variant="light" icon={<IconInfoCircle size={18} />}>
                       {error.message}
+                      {error.unverified && (
+                        <>
+                          {" "}
+                          <Anchor size="sm" component="button" type="button" onClick={() => resend(error.unverified!)}>
+                            Send the link again
+                          </Anchor>
+                        </>
+                      )}
                       {error.mismatch && (
                         <>
                           {" "}

@@ -8,6 +8,7 @@ from app.api.routes import (
     health,
     insights_misc,
     periods,
+    platform,
     purchase_plans,
     sales,
     stock,
@@ -16,6 +17,8 @@ from app.api.routes import (
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
+api_router.include_router(auth.team_router)
+api_router.include_router(platform.router)
 api_router.include_router(categories.router)
 api_router.include_router(designs.router)
 api_router.include_router(stock.router)

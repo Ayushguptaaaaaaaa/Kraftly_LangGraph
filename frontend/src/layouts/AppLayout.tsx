@@ -1,5 +1,7 @@
 import {
   ActionIcon,
+  Alert,
+  Anchor,
   AppShell,
   Avatar,
   Badge,
@@ -20,6 +22,7 @@ import {
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import {
   IconArrowsExchange,
+  IconBuildingStore,
   IconChartBar,
   IconChevronsLeft,
   IconChevronsRight,
@@ -38,7 +41,7 @@ import {
 } from "@tabler/icons-react";
 import { motion } from "motion/react";
 import { Suspense, useCallback } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { api } from "../api/client";
 import { useDashboard, useInsightsLatest, useRunningInsights, useSettings } from "../api/hooks";
 import { notifyInsightsReady, useLiveEvents } from "../api/sse";
@@ -57,6 +60,7 @@ const NAV = [
   { to: "/app/reports", label: "Reports", icon: IconChartBar },
   { to: "/app/settings", label: "Settings", icon: IconSettings },
 ];
+const PLATFORM_NAV = { to: "/app/platform", label: "Platform", icon: IconBuildingStore };
 
 function useActive() {
   const { pathname } = useLocation();
@@ -102,6 +106,8 @@ function NavItems({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?:
   const { data: latest } = useInsightsLatest();
   const seen = useUi((s) => s.insightsSeenRunId);
   const owner = useAuth((s) => s.user?.role === "OWNER");
+  const platformAdmin = useAuth((s) => !!s.user?.is_platform_admin);
+  const items = platformAdmin ? [...NAV, PLATFORM_NAV] : NAV;
 
   const badge = (to: string) => {
     if (to === "/app/insights") {
@@ -116,8 +122,8 @@ function NavItems({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?:
 
   return (
     <Stack gap={4}>
-      {NAV.map((n) => {
-        const active = isActive(n.to, n.exact);
+      {items.map((n: (typeof NAV)[number] | typeof PLATFORM_NAV) => {
+        const active = isActive(n.to, "exact" in n ? n.exact : undefined);
         const I = n.icon;
         const item = (
           <NavLink
@@ -172,7 +178,7 @@ function UserMenu() {
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>
-          Signed in as {user.display_name} ({user.username})
+          Signed in as {user.display_name} ({user.email ?? user.username})
         </Menu.Label>
         <Menu.Item leftSection={<IconSettings size={16} />} onClick={() => navigate("/app/settings")}>
           Settings
@@ -194,6 +200,19 @@ function UserMenu() {
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
+  );
+}
+
+function DemoNotice() {
+  const demo = useAuth((s) => !!s.user?.shop?.is_demo);
+  if (!demo) return null;
+  return (
+    <Alert color="gold" variant="light" radius="lg" mb="md" py={8}>
+      <Text size="sm">
+        You're exploring the <b>demo shop</b>: sample data, refreshed every day.{" "}
+        <Anchor component={Link} to="/signup" fw={650} size="sm">Create your own free account →</Anchor>
+      </Text>
+    </Alert>
   );
 }
 
@@ -318,6 +337,7 @@ export function AppLayout() {
 
       <AppShell.Main style={{ paddingBottom: isMobile ? 90 : undefined }}>
         <Box maw={1480} mx="auto">
+          <DemoNotice />
           <Suspense fallback={<Stack><CardSkeleton h={60} /><CardSkeleton h={240} /></Stack>}>
             <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
               <Outlet />

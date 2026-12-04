@@ -8,7 +8,7 @@ from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import CurrentUser, OwnerOnly
+from app.core.deps import CurrentUser, NotDemo, OwnerOnly
 from app.core.errors import AppError
 from app.models import User
 from app.schemas.common import In
@@ -102,7 +102,7 @@ def demo_data(body: DemoIn | None = None, db: Session = Depends(get_db), user: U
 
 
 @router.post("/admin/reset", tags=["admin"])
-def reset(body: ResetIn, db: Session = Depends(get_db), user: User = OwnerOnly):
+def reset(body: ResetIn, db: Session = Depends(get_db), user: User = OwnerOnly, _: User = NotDemo):
     if body.confirm != "RESET":
         raise AppError("CONFIRM_REQUIRED", 'Type RESET to confirm.', 422)
     return demo_data_service.reset(db, user)

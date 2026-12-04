@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy import MetaData, create_engine, text
@@ -121,6 +122,15 @@ def head_revision() -> str | None:
     from alembic.script import ScriptDirectory
 
     return ScriptDirectory.from_config(alembic_config()).get_current_head()
+
+
+@contextmanager
+def system_session() -> Iterator[Session]:
+    """A separate, short session that sees every shop: for lookups before the shop is known (login, email
+    links, "is this GSTIN taken?"). Its own transaction, so the caller's shop transaction keeps its limits."""
+    get_engine()
+    with tenant.system_scope(), SessionLocal() as db:
+        yield db
 
 
 def get_db() -> Iterator[Session]:

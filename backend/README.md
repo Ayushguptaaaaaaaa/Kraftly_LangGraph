@@ -16,7 +16,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 - Probes: `GET /healthz` (process up) and `GET /readyz` (database reachable, migrations current)
 - API docs: http://127.0.0.1:8000/docs (off when `APP_ENV=production`) · MCP endpoint: `POST http://127.0.0.1:8000/mcp` (bearer token)
-- Logins: `owner` / `owner` (Owner) and `admin` / `admin` (Admin)
+- Logins: `owner` / `owner` (Owner) and `admin` / `admin` (Admin), or sign up a new shop at `/signup`
 - The shop starts **blank**: *Settings → Load demo data* (or `POST /api/v1/admin/demo-data`).
 
 ## Database and migrations
@@ -41,6 +41,16 @@ One database holds many shops. Every shop table has a `shop_id`, and two walls k
 
 The first start creates shop 1 from `SHOP_NAME` with the `SEED_*` logins. Scripts take the shop as an option
 (`scripts/simulate_activity.py --shop 2`); the stdio MCP server serves `MCP_SHOP_ID` (default 1).
+
+## Accounts
+
+- Shops sign up at `/signup` with their GSTIN (one account per GSTIN) and confirm their email before signing in.
+- Emails: `EMAIL_BACKEND=console` prints them (with their links) to the backend log; `acs` sends them through
+  Azure Communication Services (`EMAIL_FROM`, `ACS_CONNECTION_STRING`). Links point at `APP_BASE_URL`.
+- Owners invite staff in Settings → Team. Staff sign in with the Admin login.
+- Platform admin (all shops, suspend a shop): `.venv\Scripts\python.exe scripts\make_platform_admin.py you@example.com`
+- Public demo: `DEMO_SHOP_ENABLED=true` adds "Try the live demo" to the landing page.
+- In the cloud set `SEED_DEFAULT_SHOP=false`: no shop with default logins is created.
 
 ## Production settings
 
