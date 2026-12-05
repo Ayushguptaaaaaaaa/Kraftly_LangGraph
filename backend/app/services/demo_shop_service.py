@@ -25,7 +25,7 @@ from sqlalchemy import delete
 
 from app.core.clock import now_utc
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, system_session
+from app.core.database import Base, SessionLocal, refresh_stats, system_session
 from app.core.errors import AppError
 from app.core.tenant import shop_scope, start_thread, system_scope
 from app.models import Job, Shop, User
@@ -133,6 +133,7 @@ def build_one() -> int | None:
         with system_session() as s:
             s.get(Shop, shop_id).demo_ready_at = now_utc()      # usable now; the AI report follows
             s.commit()
+        refresh_stats()   # ~10,000 new rows: without fresh statistics the shop's pages plan badly
         log.info("Demo shop %s filled: %s designs, %s entries in %.1fs", shop_id, result["designs"],
                  result["movements"], time.monotonic() - started)
     except Exception:  # noqa: BLE001

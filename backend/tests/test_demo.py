@@ -65,6 +65,18 @@ def _idle(seconds: float = 120) -> None:
         time.sleep(0.3)
 
 
+def _assert_planner_knows_the_row_counts():
+    """A filled demo shop is ANALYZEd: with "never analyzed" estimates its history list took 20 s instead of 30 ms."""
+    from sqlalchemy import text
+
+    from app.core.database import system_session
+
+    with system_session() as s:
+        rows = s.execute(text("SELECT count(*) FROM stock_movements")).scalar()
+        estimate = s.execute(text("SELECT reltuples FROM pg_class WHERE oid = 'stock_movements'::regclass")).scalar()
+    assert rows > 0 and estimate == rows
+
+
 def test_each_visitor_gets_a_private_filled_demo_shop(demo_on, client):
     assert client.get("/api/v1/auth/options").json() == {"signup_enabled": True, "demo_enabled": True}
     one, user = _open_demo(client)
@@ -77,6 +89,7 @@ def test_each_visitor_gets_a_private_filled_demo_shop(demo_on, client):
     assert one.get("/bills").json()["total"] > 0                      # a year of sales with bills
     assert {d["name"] for d in one.get("/dealers").json()} >= {"Surat Lab Diamonds", "Mumbai Demifine Co."}
     _idle()
+    _assert_planner_knows_the_row_counts()
     report = one.get("/insights/latest").json()                       # the AI report is waiting
     assert report and report["status"] in ("COMPLETE", "PARTIAL")
 

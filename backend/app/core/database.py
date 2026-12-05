@@ -7,6 +7,7 @@ at the same time cannot migrate twice.
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -114,6 +115,21 @@ def migrate(revision: str = "head") -> None:
         conn.execute(text("SELECT set_config('app.bypass_rls', 'on', true)"))   # data steps see every shop
         cfg.attributes["connection"] = conn
         command.upgrade(cfg, revision)
+
+
+BULK_TABLES = ("stock_movements", "bills", "designs", "customers", "dealers", "subcategories", "categories")
+
+
+def refresh_stats(tables: tuple[str, ...] = BULK_TABLES) -> None:
+    """ANALYZE after a bulk load, so Postgres plans with real row counts. Until autovacuum gets round to it
+    (minutes, or never for a small table) a fresh shop's pages can be 100x slower: with "1 row" estimates the
+    history list nested-loops 10,000 entries against every design. Best effort: a busy table is skipped."""
+    try:
+        with get_engine().begin() as conn:
+            conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+            conn.execute(text("ANALYZE " + ", ".join(tables)))
+    except Exception:  # noqa: BLE001
+        logging.getLogger("kraftly.db").warning("ANALYZE after bulk load skipped", exc_info=True)
 
 
 def current_revision() -> str | None:
