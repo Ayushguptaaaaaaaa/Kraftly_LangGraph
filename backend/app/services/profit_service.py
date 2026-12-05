@@ -16,7 +16,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func
+from sqlalchemy import Date, Integer, and_, column, func, values
 from sqlalchemy.orm import Session
 
 from app.models import Category, Design, StockMovement
@@ -50,26 +50,44 @@ def avg_cost_map(db: Session, design_ids: list[int] | None = None) -> dict[int, 
 
 def design_profit(db: Session, start: date, end: date, design_ids: list[int] | None = None) -> dict[int, dict]:
     """Per-design profit numbers for [start, end] (only designs with sales or returns)."""
-    q = (db.query(StockMovement.design_id, StockMovement.type, func.sum(StockMovement.quantity),
+    return design_profit_windows(db, [(start, end)], design_ids)[0]
+
+
+def design_profit_windows(db: Session, windows: list[tuple[date, date]],
+                          design_ids: list[int] | None = None) -> list[dict[int, dict]]:
+    """design_profit for several date windows at once: one query sums the sales and returns per window, design and
+    type (the windows are a VALUES list the movements join), one cost lookup. The dashboard needs ten windows (the
+    period, the same days before, six months of sparkline)."""
+    if not windows:
+        return []
+    w = values(column("idx", Integer), column("start", Date), column("end", Date), name="windows").data(
+        [(i, s, e) for i, (s, e) in enumerate(windows)])
+    q = (db.query(w.c.idx, StockMovement.design_id, StockMovement.type, func.sum(StockMovement.quantity),
                   func.sum(StockMovement.quantity * func.coalesce(StockMovement.unit_price, 0)))
-         .filter(StockMovement.is_void.is_(False), StockMovement.occurred_on >= start, StockMovement.occurred_on <= end,
+         .select_from(StockMovement)
+         .join(w, and_(StockMovement.occurred_on >= w.c.start, StockMovement.occurred_on <= w.c.end))
+         .filter(StockMovement.is_void.is_(False),
                  StockMovement.type.in_([MovementType.SALE, MovementType.CUSTOMER_RETURN]))
-         .group_by(StockMovement.design_id, StockMovement.type))
+         .group_by(w.c.idx, StockMovement.design_id, StockMovement.type))
     if design_ids is not None:
         q = q.filter(StockMovement.design_id.in_(design_ids))
-    raw: dict[int, dict] = defaultdict(lambda: {"sold": 0, "sales": ZERO, "returned": 0})
-    for did, mtype, qty, value in q.all():
-        r = raw[did]
+    raws: list[dict[int, dict]] = [defaultdict(lambda: {"sold": 0, "sales": ZERO, "returned": 0}) for _ in windows]
+    for idx, did, mtype, qty, value in q.all():
+        r = raws[idx][did]
         if mtype == MovementType.SALE:
             r["sold"] += int(qty or 0)
             r["sales"] += Decimal(str(value or 0))
         else:
             r["returned"] += int(qty or 0)
-    if not raw:
-        return {}
-    ids = list(raw.keys())
+    ids = sorted(set().union(*raws))
+    if not ids:
+        return [{} for _ in windows]
     costs = avg_cost_map(db, ids)
     sell = {did: Decimal(str(p or 0)) for did, p in db.query(Design.id, Design.selling_price).filter(Design.id.in_(ids))}
+    return [_profit_rows(raw, costs, sell) for raw in raws]
+
+
+def _profit_rows(raw: dict[int, dict], costs: dict[int, Decimal], sell: dict[int, Decimal]) -> dict[int, dict]:
     out = {}
     for did, r in raw.items():
         avg_sale = (r["sales"] / r["sold"]) if r["sold"] else sell.get(did, ZERO)
@@ -154,7 +172,12 @@ def profitability(db: Session, p: period_service.Period, group_by: str = "catego
 
 
 def totals_for(db: Session, start: date, end: date) -> dict:
+    return totals_of(design_profit(db, start, end))
+
+
+def totals_of(per_design: dict[int, dict]) -> dict:
+    """Shop totals from design_profit's per-design rows."""
     t = _empty()
-    for r in design_profit(db, start, end).values():
+    for r in per_design.values():
         _add(t, r)
     return _finish(t)

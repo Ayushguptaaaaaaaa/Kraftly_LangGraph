@@ -58,6 +58,27 @@ def test_net_revenue_and_profit(api):
     assert hist["net_profit"] == 105.0
 
 
+def test_profit_for_many_windows_matches_one_window_at_a_time(api):
+    """design_profit_windows (the dashboard's ten windows in one query) gives what design_profit gives per window."""
+    from app.core.database import SessionLocal
+    from app.core.tenant import shop_scope
+    from app.services import profit_service
+
+    _, a, b = _shop(api)
+    t = date.today()
+    for days_ago, design, mtype, qty in [(9, a, "SALE", 2), (6, a, "CUSTOMER_RETURN", 1), (6, b, "SALE", 1),
+                                          (3, b, "SALE", 2), (0, a, "SALE", 1)]:
+        assert api.move(design["id"], mtype, qty, occurred_on=str(t - timedelta(days=days_ago))).status_code == 201
+    windows = [(t - timedelta(days=10), t), (t - timedelta(days=6), t - timedelta(days=6)),
+               (t - timedelta(days=5), t - timedelta(days=1)), (t + timedelta(days=1), t + timedelta(days=5))]
+    with shop_scope(1), SessionLocal() as db:
+        together = profit_service.design_profit_windows(db, windows)
+        assert together == [profit_service.design_profit(db, s, e) for s, e in windows]
+        assert together[3] == {} and set(together[1]) == {a["id"], b["id"]}   # a day with a return and a sale
+        assert profit_service.totals_of(together[0])["net_units"] == 5
+        assert profit_service.design_profit_windows(db, []) == []
+
+
 def test_profit_export_and_bad_group(api):
     _shop(api)
     r = api.get("/reports/export?report=profitability&group_by=subcategory&period_type=month")

@@ -46,18 +46,21 @@ def stock_value_series(db: Session, snap: metrics_service.Snapshot, starts: list
     per_design: dict[int, dict[str, int]] = defaultdict(dict)
     for did, mk, s in rows:
         per_design[did][mk] = int(s or 0)
-    out = []
-    for s in starts:
+    # stock at the end of each month = running total of the monthly changes ("YYYY-MM" sorts by date)
+    designs = [(snap.states[did].last_unit_cost, sorted(months.items()))
+               for did, months in per_design.items() if did in snap.states]
+    held, seen = [0] * len(designs), [0] * len(designs)
+    out: dict[date, float] = {}
+    for s in sorted(starts):
         mk = metrics_service.month_key(s)
         total = Decimal("0")
-        for did, months in per_design.items():
-            st = snap.states.get(did)
-            if not st:
-                continue
-            qty = sum(v for k, v in months.items() if k <= mk)
-            total += st.last_unit_cost * max(qty, 0)
-        out.append(float(money(total)))
-    return out
+        for i, (cost, months) in enumerate(designs):
+            while seen[i] < len(months) and months[seen[i]][0] <= mk:
+                held[i] += months[seen[i]][1]
+                seen[i] += 1
+            total += cost * max(held[i], 0)
+        out[s] = float(money(total))
+    return [out[s] for s in starts]
 
 
 def latest_run(db: Session) -> InsightRun | None:
@@ -72,9 +75,9 @@ def overview(db: Session, p: period_service.Period) -> dict:
     states = [snap.states[d.id] for d in active]
 
     cs, ce, ps, pe = _comparable_prev(db, p)
-    cur_sales = metrics_service.sales_by_design(db, cs, ce)
-    prev_sales = metrics_service.sales_by_design(db, ps, pe)
     full_sales = metrics_service.sales_by_design(db, p.start, p.effective_end)
+    cur_sales = full_sales if (cs, ce) == (p.start, p.effective_end) else metrics_service.sales_by_design(db, cs, ce)
+    prev_sales = metrics_service.sales_by_design(db, ps, pe)
     sales_units = sum(q for q, _ in full_sales.values())
     sales_value = sum((v for _, v in full_sales.values()), Decimal("0"))
     cur_v = float(sum((v for _, v in cur_sales.values()), Decimal("0")))
@@ -101,9 +104,16 @@ def overview(db: Session, p: period_service.Period) -> dict:
     }
     from app.services import profit_service
 
-    full_profit = profit_service.totals_for(db, p.start, p.effective_end)
-    cur_profit = profit_service.totals_for(db, cs, ce)["net_profit"]
-    prev_profit = profit_service.totals_for(db, ps, pe)["net_profit"]
+    starts6, monthly = metrics_service.monthly_sales(db, 6)
+    months_so_far = [st for st in starts6 if st <= t]
+    # every profit window the page shows, in one pass: the period, the same days before, six sparkline months
+    windows = [(p.start, p.effective_end), (cs, ce), (ps, pe)]
+    windows += [(st, period_service.resolve(db, "month", st).effective_end) for st in months_so_far]
+    per_window = profit_service.design_profit_windows(db, windows)
+    cat_profit = per_window[0]
+    full_profit, cur, prev, *month_totals = [profit_service.totals_of(w) for w in per_window]
+    cur_profit, prev_profit = cur["net_profit"], prev["net_profit"]
+    month_profit = {st: m["net_profit"] for st, m in zip(months_so_far, month_totals, strict=True)}
     kpis.update({
         "net_revenue": full_profit["net_revenue"],
         "net_profit": full_profit["net_profit"],
@@ -112,17 +122,14 @@ def overview(db: Session, p: period_service.Period) -> dict:
         "net_profit_change_pct": _pct(cur_profit, prev_profit) if cur_profit and prev_profit else None,
     })
 
-    starts6, monthly = metrics_service.monthly_sales(db, 6)
     trend = metrics_service.series_points(starts6, monthly.get("total", {}))
     sparks = {
         "sales_value": [pt["value"] for pt in trend],
         "sales_units": [pt["units"] for pt in trend],
         "stock_value_cost": stock_value_series(db, snap, starts6) if active else [0.0] * 6,
-        "net_profit": [profit_service.totals_for(db, st, period_service.resolve(db, "month", st).effective_end)["net_profit"]
-                       if st <= t else 0.0 for st in starts6],
+        "net_profit": [month_profit.get(st, 0.0) for st in starts6],
     }
 
-    cat_profit = profit_service.design_profit(db, p.start, p.effective_end)
     cats = {c.id: c for c in db.query(Category).filter(Category.is_active.is_(True)).order_by(Category.sort_order)}
     breakdown = []
     total_sales_val = float(sales_value) or 0
@@ -142,7 +149,7 @@ def overview(db: Session, p: period_service.Period) -> dict:
         })
 
     top = sorted(((did, q, v) for did, (q, v) in full_sales.items() if did in snap.designs),
-                 key=lambda x: (-x[1], -x[2]))[:5]
+                 key=lambda x: (-x[1], -x[2], snap.designs[x[0]].label))[:5]   # ties: by label, not row order
     top_sellers = [{"design_id": did, "label": snap.designs[did].label, "name": snap.designs[did].name,
                     "photo_url": photo_url(snap.designs[did]), "category_name": snap.designs[did].category.name,
                     "sold_units": q, "sales_value": float(v), "current_stock": snap.states[did].current_stock}
