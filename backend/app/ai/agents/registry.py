@@ -54,19 +54,28 @@ CHAT_SUPERVISOR = AgentSpec("chat_team", "chat_supervisor", "coordinate_answer",
                             max_iter=4)
 CHAT_SPECIALISTS: dict[str, AgentSpec] = {
     "inventory": AgentSpec("chat_team", "inventory_specialist", "answer_question", ChatAnswer, _CHAT_SKILLS,
-                           ("get_label_details", "search_designs", "get_stock_alerts", "get_demand_classification",
-                            "get_period_stock"), max_iter=3),
+                           ("get_label_details", "search_designs", "rank_designs_by_sales", "get_inventory_health",
+                            "get_stock_alerts", "get_demand_classification", "get_period_stock"), max_iter=3),
     "sales": AgentSpec("chat_team", "sales_specialist", "answer_question", ChatAnswer, _CHAT_SKILLS,
-                       ("get_sales_summary", "get_profitability", "compare_periods", "get_sales_breakdown",
-                        "get_sales_trend"), max_iter=3),
+                       ("get_sales_summary", "rank_designs_by_sales", "get_profitability", "compare_periods",
+                        "get_sales_breakdown", "get_sales_trend", "get_inventory_health"), max_iter=3),
     "purchasing": AgentSpec("chat_team", "purchasing_specialist", "answer_question", ChatAnswer, _CHAT_SKILLS,
                             ("get_reorder_baseline", "calculate_purchase_cost", "get_sales_breakdown",
                              "get_label_details"), max_iter=3),
     "knowledge": AgentSpec("chat_team", "knowledge_specialist", "answer_question", ChatAnswer, _CHAT_SKILLS,
                            ("search_knowledge",), max_iter=3),
 }
+# the default chat: one accountant with every data tool (one model call for snapshot questions, two or three when
+# it looks something up). CHAT_AGENT_MODE=team uses the supervisor and specialists above instead.
+CHAT_ACCOUNTANT = AgentSpec("chat_team", "personal_accountant", "answer_as_accountant", ChatAnswer,
+                            ("answering-guidelines", "accountant-reasoning"),
+                            ("rank_designs_by_sales", "get_label_details", "search_designs", "get_inventory_health",
+                             "get_sales_summary", "get_profitability", "compare_periods", "get_sales_breakdown",
+                             "get_sales_trend", "get_stock_alerts", "get_demand_classification", "get_period_stock",
+                             "get_reorder_baseline", "calculate_purchase_cost", "search_knowledge"),
+                            max_iter=2)   # two rounds of look-ups (several tools per round), then it must answer
 AGENT_LABEL = {"inventory": "Inventory agent", "sales": "Sales agent", "purchasing": "Purchasing agent",
                "knowledge": "Knowledge agent", "supervisor": "Accountant"}
 
 ALL_SPECS = [STOCK_ANALYST, DEMAND_ANALYST, STOCK_AUDITOR, PROCUREMENT_PLANNER, COST_ACCOUNTANT, REPORT_WRITER,
-             CHAT_SUPERVISOR, *CHAT_SPECIALISTS.values()]
+             CHAT_SUPERVISOR, *CHAT_SPECIALISTS.values(), CHAT_ACCOUNTANT]

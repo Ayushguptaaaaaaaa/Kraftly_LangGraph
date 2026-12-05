@@ -38,7 +38,7 @@ UI are the same; the agent layer is new.
 │                                                                                       │
 │  ┌─────────────── app/ai ───────────────┐      ┌──────── app/mcp_server ─────────┐    │
 │  │ graphs/insights  (LangGraph hub)     │ MCP  │ kraftly-shop (FastMCP)          │    │
-│  │ graphs/chat      (supervisor agent)  │◄────►│  15 tools (shop data + RAG)     │    │
+│  │ graphs/chat      (supervisor agent)  │◄────►│  17 tools (shop data + RAG)     │    │
 │  │ agents/<team> YAML + SKILL.md skills │      │  resources: knowledge docs      │    │
 │  │ llm.py runner.py (Gemini, fallback)  │      │  prompts: agent skills          │    │
 │  └───────────────┬──────────────────────┘      └───────┬─────────────────────────┘    │
@@ -82,7 +82,7 @@ backend/app/ai/agents/
 ├── audit_team/      …  skills/anomaly-checks/SKILL.md
 ├── purchasing_team/ …  skills/reorder-quantity-rules/SKILL.md, skills/costing-rules/SKILL.md
 ├── reporting_team/  …  skills/report-style-guide/SKILL.md
-├── chat_team/       config: chat_supervisor + 4 specialists, skills/answering-guidelines/SKILL.md
+├── chat_team/       config: personal_accountant, chat_supervisor + 4 specialists; skills: answering-guidelines, accountant-reasoning
 ├── skills.py        # SKILL.md loader: YAML frontmatter (name = folder name, description), validated at load
 ├── factory.py       # AgentSpec → ChatPromptTemplate → create_agent(..., response_format=ToolStrategy(Model))
 └── registry.py      # the catalogue: agent → task → skills → MCP tools → output model
@@ -129,33 +129,33 @@ Each worker runs inside `run_agent_step`: job progress, model fallback, a retry 
 rule-based fallback with exact numbers. Tool calls stream to the UI ("Looking up design details…").
 
 The supervisor's routing is rule-based on purpose: the data already decides the order, so on the Gemini free tier the
-LLM budget goes to the workers' analysis rather than to choosing a route. The chat supervisor, where the route really
-depends on the question, is an LLM agent.
+LLM budget goes to the workers' analysis rather than to choosing a route.
 
-### 4.3 Chat (`graphs/chat/`): supervisor agent, specialists as tools
+### 4.3 Chat (`graphs/chat/`): one accountant agent (default), or a supervisor with specialists
 
 ```
-question ─► instant answer? ── yes ─► answer (< 1 s, from data)
-               │ no
-               ▼
-         chat_supervisor ─┬─► ask_inventory_agent  ─┐
-         (create_agent)   ├─► ask_sales_agent      ─┤  each specialist answers with its own MCP tools
-               ▲          ├─► ask_purchasing_agent ─┤  and returns to the supervisor
-               │          └─► ask_knowledge_agent  ─┤
-               └────────────────────────────────────┘
-         final ChatAnswer (structured output) + sources
+question + conversation + shop snapshot ─► personal_accountant (create_agent) ─► ChatAnswer
+                                              │  ▲
+                                              ▼  │   MCP tools, only when the snapshot doesn't hold the answer:
+                                           tools     several per round, at most 2 rounds
 ```
 
-1. **Instant answers** (code, < 1 s) for common questions: restock budget, profit by category, today's sales, sold out…
-2. Otherwise the **chat supervisor** (an LLM agent) decides: answer from the snapshot itself (greetings, simple
-   questions), or ask one or more specialists, each a tool (`specialists.py`). Several specialists are asked at once
-   when the question spans areas.
-3. Each **specialist** is a full agent with its own MCP tools; the knowledge and purchasing specialists first retrieve
-   passages (RAG). Their answers go back to the supervisor, which writes the final answer. Knowledge answers end with
-   their sources; a specialist's table or chart is kept.
+1. **AI first.** Every question goes to the `personal_accountant` agent (`accountant.py`) with the shop snapshot, the
+   last messages of the conversation and the `accountant-reasoning` skill: what "lowest selling" vs "low stock" mean,
+   how to explain *why* (season, price point, availability, trend, material), sell-through, days of cover, turnover,
+   GMROI, and how to handle corrections. "Why / should / season / GST" questions get 3 knowledge passages up front.
+2. It answers from the snapshot in one model call when it can; otherwise it calls tools such as
+   `rank_designs_by_sales` (either end, unsold designs included, per category), `get_label_details` or
+   `get_inventory_health`. If it reaches its step limit, one last call answers from the tool results it already has.
+3. **Rule-based answers** (`instant_answers.py`, exact numbers) are the backup when the AI is unavailable, over quota or
+   the plan's AI answers are used up, and they say so. They never answer a "why" with an unrelated list.
+   `CHAT_INSTANT_ANSWERS=true` puts them first again for common questions.
 
-Per-question data (model, snapshot, which specialists were consulted, sources) travels in a `ChatContext` passed as
-runtime context and read by the tools through `ToolRuntime`, never through the model's arguments.
+Why one agent: with a supervisor, each question took a supervisor call, a specialist's tool rounds and a second
+supervisor call. On the free-tier model that cost seconds per hop, sometimes looped past the step limit, and the
+specialist never saw the conversation. The **team mode** (`CHAT_AGENT_MODE=team`) keeps the subagents-as-tools design:
+`chat_supervisor` asks `ask_inventory_agent` / `ask_sales_agent` / `ask_purchasing_agent` / `ask_knowledge_agent`
+(`specialists.py`), with per-question data in a `ChatContext` read through `ToolRuntime`.
 
 ---
 

@@ -147,12 +147,12 @@ SEEN: list[str] = []
 
 
 class EchoChat(ScriptedChat):
-    """The scripted model, recording every prompt; the sales specialist names a customer and makes up a figure."""
+    """The scripted model, recording every prompt; the answering agent names a customer and makes up a figure."""
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs: Any):
         SEEN.append("\n".join(str(m.content) for m in messages))
         system = str(messages[0].content)
-        if "Sales and Profit Specialist" in system:
+        if "Sales and Profit Specialist" in system or "Personal Accountant" in system:   # team or default chat
             from langchain_core.messages import AIMessage
             from langchain_core.outputs import ChatGeneration, ChatResult
 

@@ -106,7 +106,10 @@ class Settings(BaseSettings):
     LLM_CHAT_MODEL: str = "gemini/gemini-3.1-flash-lite"   # fast model for the chatbot
     LLM_CHAT_TIMEOUT_SECONDS: int = 25
     LLM_CHAT_MAX_RPM: int = 14
-    CHAT_INSTANT_ANSWERS: bool = True   # answer common questions instantly from data, AI for the rest
+    # false: the AI accountant answers everything; the rule-based answers (exact data, no reasoning) are only the
+    # backup when the AI is unavailable, over quota or the plan's AI answers are used up
+    CHAT_INSTANT_ANSWERS: bool = False
+    CHAT_AGENT_MODE: str = "accountant"   # accountant: one agent with every tool; team: supervisor + specialists
     # LLM guardrails (M5)
     GUARD_INPUT: bool = True            # screen chat questions: prompt injection, other shops, off-topic
     GUARD_PII_MASKING: bool = True      # customer names -> placeholders, phone / email / ID numbers removed

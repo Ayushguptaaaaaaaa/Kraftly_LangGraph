@@ -78,7 +78,10 @@ class ModelManager:
         model = self.models[kind]
         name = model.split("/", 1)[1] if model.startswith("gemini/") else model
         timeout = s.LLM_CHAT_TIMEOUT_SECONDS if kind == "chat" else s.LLM_TIMEOUT_SECONDS
-        rpm = s.LLM_CHAT_MAX_RPM if kind == "chat" else s.LLM_MAX_RPM
+        # the limiter belongs to the model (Google's limits are per model), so its budget is the model's: the chat
+        # model keeps the chat budget even when the insights report uses it as its fallback. Otherwise whichever
+        # caller came first set it, and after a report the chat crawled at the main model's 4 requests a minute.
+        rpm = s.LLM_CHAT_MAX_RPM if kind == "chat" or model == self.models.get("chat") else s.LLM_MAX_RPM
         key = f"{kind}:{model}"
         with self._lock:
             if key not in self._cache:

@@ -34,7 +34,8 @@ def chat_inputs(*, question: str, history: list[str], role: str, snapshot: dict)
 
 
 def agents_label(consulted: list[str]) -> str:
-    """'Sales agent', 'Sales agent + Purchasing agent', or 'Accountant' when the supervisor answered alone."""
+    """'Sales agent', 'Sales agent + Purchasing agent', or 'Accountant' when the supervisor (or the single
+    accountant agent) answered alone."""
     names = [n for n in CHAT_SPECIALISTS if n in consulted]   # fixed order: parallel calls finish in any order
     return " + ".join(AGENT_LABEL[n] for n in names) if names else AGENT_LABEL["supervisor"]
 

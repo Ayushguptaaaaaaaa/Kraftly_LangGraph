@@ -47,8 +47,8 @@ flowchart LR
     UI["React + Mantine"] -- REST / SSE --> API["FastAPI /api/v1"]
     API --> SVC["Services<br/>exact numbers"] --> DB[("PostgreSQL")]
     API -- background job --> IG["Insights graph<br/>(LangGraph supervisor)"]
-    API -- chat job --> CG["Chat graph<br/>(LangGraph supervisor)"]
-    IG & CG -- "MCP client<br/>(langchain-mcp-adapters)" --> MCP["Kraftly MCP server<br/>15 tools · resources · prompts"]
+    API -- chat job --> CG["Chat<br/>(accountant agent)"]
+    IG & CG -- "MCP client<br/>(langchain-mcp-adapters)" --> MCP["Kraftly MCP server<br/>17 tools · resources · prompts"]
     MCP --> SVC
     MCP --> RAG["Hybrid RAG<br/>BM25 + Chroma (Gemini embeddings)"]
     IG & CG --> RAG
@@ -78,23 +78,22 @@ worker(s): the analysts **in parallel** (LangGraph `Send`), then the purchasing 
 Every worker reports back to the supervisor; workers never call each other. Each worker degrades to an exact rule-based
 answer if Gemini is busy, so a run always finishes.
 
-### 2 · Chat: a supervisor agent with specialists as tools
+### 2 · Chat: one accountant agent, AI first
 
 ```mermaid
 flowchart LR
-    Q([question]) --> IA{"instant answer?<br/>(common questions,<br/>&lt; 1 s from data)"}
-    IA -- yes --> OUT([answer])
-    IA -- no --> SUP["chat_supervisor<br/>(agent, hub)"]
-    SUP <-- "ask_inventory_agent" --> I["inventory_specialist"]
-    SUP <-- "ask_sales_agent" --> SA["sales_specialist"]
-    SUP <-- "ask_purchasing_agent" --> PU["purchasing_specialist<br/>(+ RAG)"]
-    SUP <-- "ask_knowledge_agent" --> K["knowledge_specialist<br/>(RAG, cites sources)"]
-    SUP --> OUT
+    Q([question +<br/>conversation]) --> ACC["personal_accountant<br/>(agent: shop snapshot in the prompt,<br/>accountant-reasoning skill)"]
+    ACC <-- "only when the snapshot<br/>doesn't hold it (≤ 2 rounds)" --> T["15 MCP tools<br/>sales ranked either way, a design's history,<br/>stock health, profit, customers, knowledge"]
+    ACC --> OUT([conversational answer])
+    ACC -. "AI busy / over quota" .-> RB["exact rule-based numbers<br/>(says the AI was not used)"] --> OUT
 ```
 
-The chat supervisor is itself a LangChain agent whose **tools are the specialist agents**. It decides who to ask (several
-at once when a question spans areas), gets their answers back, and writes the final answer. Greetings and questions the
-shop snapshot already answers it handles itself.
+Every question goes to the AI, so it is understood in context: follow-ups ("why is the first one not selling?"),
+corrections ("no, I meant per category"), Hindi or Hinglish. The accountant answers from the shop snapshot in one model
+call when it can, looks things up with its tools when it can't (several at once, at most two rounds), and explains
+causes with trade knowledge: seasons, price points, availability, sell-through, days of cover. If it hits its step
+limit it answers from what it found. One agent rather than a supervisor and specialists: on the free tier every hop
+costs seconds and loses the conversation. The supervisor-and-specialists chat is still there (`CHAT_AGENT_MODE=team`).
 
 ### Agents and skills
 
@@ -104,7 +103,7 @@ shop snapshot already answers it handles itself.
 | `audit_team` | Stock Auditor | `get_label_details` | `anomaly-checks` |
 | `purchasing_team` | Purchase Planner → Cost Accountant | `get_label_details`, `calculate_purchase_cost` | `reorder-quantity-rules`, `costing-rules` |
 | `reporting_team` | Chief Accountant (report writer) | none | `report-style-guide` |
-| `chat_team` | Chat supervisor → Inventory / Sales / Purchasing / Knowledge specialists | per specialist | `answering-guidelines` |
+| `chat_team` | Personal Accountant (default); or Chat supervisor → Inventory / Sales / Purchasing / Knowledge specialists | all data tools + `search_knowledge` | `answering-guidelines`, `accountant-reasoning` |
 | `_shared` | every agent | | `output-rules` |
 
 Every agent is built the same way (`agents/factory.py`): a **YAML persona and task** rendered with a
@@ -203,7 +202,7 @@ trace, and what is sent has customer names as placeholders and contact details r
 | 🧭 **Simple by design** | One period picker for the whole app, one main button per page, a reports hub, "More filters" for the rarely used ones, a help panel and a first-run checklist. |
 | 📱 **Installable** | A PWA: install it on a phone or PC; it opens like an app. Only the app is cached, never shop data. |
 | 🤖 **AI insights report** | LangGraph hub-and-spoke: a supervisor + 6 specialist agents: conclusion, actions, what sells, who buys and from where, stock risks, entries to check, purchase budget. |
-| 💬 **AI accountant chat** | Instant answers for common questions; a supervisor agent asks specialist agents (MCP tools, RAG with sources) and writes the answer. |
+| 💬 **AI accountant chat** | Talks like the shop's accountant: understands follow-ups and corrections, explains why a design sells or doesn't, ranks best and worst sellers, answers in Hindi too; MCP tools and RAG with sources. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
 | 🔐 **Self-serve accounts** | Shops sign up with their GSTIN, confirm their email, invite staff, reset passwords. A platform-admin view. |
 | 🎬 **Live demo** | "Try the live demo": every visitor gets a private, ready-filled shop (631 designs, a year of bills, an AI report) for 24 hours, and can try the checkout: UPI, cards, net banking, Razorpay, PayPal (the demo gateway refuses the last step). |
@@ -317,7 +316,7 @@ backend/
 │   │   │   └── skills.py            # SKILL.md loader and validation
 │   │   ├── graphs/
 │   │   │   ├── insights/            # state.py, nodes.py (hub + workers), purchasing.py (sub-graph), graph.py
-│   │   │   └── chat/                # supervisor.py (hub agent), specialists.py (specialists as tools)
+│   │   │   └── chat/                # accountant.py (default agent), supervisor.py + specialists.py (team mode)
 │   │   ├── mcp_client.py            # agents ↔ MCP server (in-memory or Streamable HTTP)
 │   │   ├── llm.py runner.py         # Gemini models, rate limits, cooldowns, fallback runner
 │   │   └── outputs.py fallbacks.py  # Pydantic output models; exact rule-based fallbacks

@@ -28,6 +28,8 @@ FRIENDLY = {
     "get_label_details": "Looking up design details…",
     "get_period_stock": "Checking stock for the period…",
     "get_sales_summary": "Adding up sales…",
+    "rank_designs_by_sales": "Ranking designs by sales…",
+    "get_inventory_health": "Reviewing stock health…",
     "compare_periods": "Comparing periods…",
     "get_stock_alerts": "Checking stock levels…",
     "get_demand_classification": "Checking what's selling…",

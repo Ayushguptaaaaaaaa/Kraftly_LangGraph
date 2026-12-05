@@ -14,7 +14,7 @@ import functools
 import inspect
 import json
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 
 import anyio
@@ -22,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from app.core import clock
 from app.core.database import SessionLocal
 from app.core.tenant import shop_scope
 from app.services import (
@@ -107,13 +108,18 @@ def search_designs(
     category: CategoryName = None,
     status: StockStatus | None = None,
     demand: DemandClass | None = None,
+    sort: Annotated[Literal["most_sold", "least_sold", "most_stock", "least_stock", "most_value"],
+                    Field(description="Order: most/least sold in 30 days, most/least pieces in stock, most money "
+                                      "tied up")] = "most_sold",
     limit: Annotated[int, Field(ge=1, le=20)] = 15,
 ) -> dict:
     """Find designs by text, category, stock status or demand class. Returns stock and sales per design."""
+    order = {"most_sold": "-sold_last_30d", "least_sold": "sold_last_30d", "most_stock": "-current_stock",
+             "least_stock": "current_stock", "most_value": "-stock_value"}[sort]
     with SessionLocal() as db:
         res = design_service.list_designs(db, category_id=_category_id(db, category), search=query,
                                           statuses=[status] if status else None,
-                                          demands=[demand] if demand else None, sort="-sold_last_30d",
+                                          demands=[demand] if demand else None, sort=order,
                                           page_size=limit)
     return {"total": res["total"], "items": [_compact_design(i) for i in res["items"]]}
 
@@ -151,14 +157,24 @@ def get_sales_summary(
     period_type: PeriodType = "month",
     anchor: Anchor = None,
     group_by: Literal["category", "subcategory", "design"] = "category",
+    order: Annotated[Literal["highest", "lowest"],
+                     Field(description="highest = best sellers first; lowest = weakest first, with groups that "
+                                       "sold nothing")] = "highest",
     limit: Annotated[int, Field(ge=1, le=20)] = 15,
 ) -> dict:
-    """Sales (pieces and ₹) in a day, month or quarter grouped by category, subcategory or design."""
+    """Sales (pieces and ₹) in a day, month or quarter grouped by category, subcategory or design, best or weakest
+    first. For the lowest-selling DESIGNS prefer rank_designs_by_sales (it skips sold-out and brand-new designs)."""
     with SessionLocal() as db:
         p = _period(db, period_type, anchor)
         snap = metrics_service.snapshot(db)
         sales = metrics_service.sales_by_design(db, p.start, p.effective_end)
         groups: dict[str, list] = {}
+        if order == "lowest":   # the weakest groups are often the ones with no sale at all
+            for d in snap.designs.values():
+                if d.is_active:
+                    groups.setdefault(d.label if group_by == "design" else
+                                      d.subcategory.name if group_by == "subcategory" and d.subcategory else
+                                      d.category.name, [0, 0.0])
         for design_id, (qty, value) in sales.items():
             d = snap.designs.get(design_id)
             if not d:
@@ -168,10 +184,60 @@ def get_sales_summary(
             g = groups.setdefault(key, [0, 0.0])
             g[0] += qty
             g[1] += float(value)
+    sign = 1 if order == "lowest" else -1
     rows = sorted(({"name": k, "pieces": v[0], "value": round(v[1], 2)} for k, v in groups.items()),
-                  key=lambda r: -r["value"])
-    return {"period": p.label, "total_pieces": sum(r["pieces"] for r in rows),
+                  key=lambda r: (sign * r["pieces"], sign * r["value"], r["name"]))
+    return {"period": p.label, "order": order, "total_pieces": sum(r["pieces"] for r in rows),
             "total_value": round(sum(r["value"] for r in rows), 2), "rows": rows[:limit]}
+
+
+@shop_tool
+def rank_designs_by_sales(
+    order: Annotated[Literal["lowest", "highest"],
+                     Field(description="lowest = least / slowest / worst selling first (designs that sold nothing "
+                                       "come first); highest = best sellers first")] = "lowest",
+    period_type: Annotated[Literal["last_30_days", "last_90_days", "day", "month", "quarter", "year"],
+                           Field(description="Sales window. Default last_30_days")] = "last_30_days",
+    anchor: Anchor = None,
+    category: CategoryName = None,
+    include_sold_out: Annotated[bool, Field(description="Also rank designs with no stock left")] = False,
+    limit: Annotated[int, Field(ge=1, le=25)] = 15,
+) -> dict:
+    """Every design ranked by pieces sold: the lowest-selling (least selling, slowest, worst, not moving) or the
+    best-selling designs, across all categories or in one, with stock in hand and days since the last sale.
+    Also gives the lowest (or best) seller of every category. Low SALES, not low STOCK: for stock at or below
+    minimum use get_stock_alerts."""
+    with SessionLocal() as db:
+        today = clock.today()
+        if period_type in ("last_30_days", "last_90_days"):
+            days = 30 if period_type == "last_30_days" else 90
+            start, end, label = today - timedelta(days=days - 1), today, f"last {days} days"
+        else:
+            p = _period(db, period_type, anchor)
+            start, end, label = p.start, p.effective_end, p.label
+        res = metrics_service.rank_designs_by_sales(db, start, end, order, _category_id(db, category),
+                                                    in_stock_only=not include_sold_out, limit=limit)
+    keep = ("label", "name", "category", "sold", "sales_value", "sold_90d", "current_stock", "days_since_last_sale",
+            "never_sold")
+    return {"period": label, "order": order, "designs_ranked": res["designs_ranked"],
+            "designs_with_no_sale_in_period": res["designs_with_no_sale"],
+            "new_designs_left_out": res["new_designs_left_out"],
+            "rows": [{k: r[k] for k in keep} for r in res["rows"]],
+            f"{order}_seller_per_category": [{k: r[k] for k in ("category", "label", "name", "sold", "current_stock")}
+                                             for r in res["per_category"]]}
+
+
+@shop_tool
+def get_inventory_health(category: CategoryName = None) -> dict:
+    """An accountant's stock review per category: stock value at cost, pieces, 30/90-day sales, sell-through %,
+    days of stock cover, stock turnover per year, dead stock money, sold-out, low and never-sold designs. Use for
+    where money is stuck, which category moves slowest, how long stock lasts, overstock or understock."""
+    with SessionLocal() as db:
+        rows = metrics_service.inventory_health(db, category_id=_category_id(db, category))
+    return {"categories": rows,
+            "notes": {"sell_through_90d_pct": "sold in 90 days / (sold + in stock)",
+                      "days_of_cover": "days current stock lasts at the 90-day selling rate",
+                      "turnover_per_year": "yearly cost of goods sold / stock value at cost"}}
 
 
 @shop_tool

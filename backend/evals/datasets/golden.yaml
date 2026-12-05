@@ -101,3 +101,16 @@
   question: A customer wants to exchange old gold. How should I record it?
   agents: [knowledge, supervisor]
   any_of: [["purity", "weigh"], ["purchase", "not as a discount", "not a discount"]]
+
+- id: lowest-seller
+  question: What is my lowest selling item?
+  agents: [supervisor, inventory, sales]
+  mentions: [$lowest_sellers_last_30_days.designs.0.label]
+
+- id: lowest-seller-correction
+  history:
+    - What is my lowest selling item?
+    - These designs are running low on stock and should be restocked soon.
+  question: No, I asked for the lowest selling item in each category, not low stock
+  agents: [supervisor, inventory, sales]
+  mentions: [$lowest_sellers_last_30_days.lowest_per_category.0.label]

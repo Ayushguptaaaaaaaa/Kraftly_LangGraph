@@ -94,6 +94,17 @@ class ScriptedChat(BaseChatModel):
                 msg = call(*[(f"ask_{r}_agent", {"request": question}) for r in routes]) if routes else final(
                     {"answer_markdown": "Good morning! How can I help with the shop today?",
                      "follow_up_questions": []})
+        elif "Personal Accountant" in system:   # the default chat agent
+            question = re.search(r"<question>(.*?)</question>", human, re.S).group(1).strip()
+            lab = LABEL_RE.search(question)
+            if not tool_results and lab:
+                msg = call(("get_label_details", {"label": lab.group(0)}))
+            elif not tool_results and "least" in question.lower():
+                msg = call(("rank_designs_by_sales", {"order": "lowest"}))
+            else:
+                msg = final({"answer_markdown": "Accountant: " + (str(tool_results[0].content)[:200] if tool_results
+                                                                  else "answered from the snapshot"),
+                             "follow_up_questions": []})
         elif "Knowledge Specialist" in system:
             msg = final({"answer_markdown": "HUID is a 6-digit hallmark code [1].", "follow_up_questions": []})
         else:  # the other chat specialists
@@ -145,7 +156,10 @@ def test_insights_supervisor_runs_specialists_with_mcp_tools(api, scripted):
     assert all(any(n[:1].isupper() for n in e["bound"]) for e in scripted.log)
 
 
-def test_chat_supervisor_calls_specialists_as_tools(api, scripted):
+def test_chat_supervisor_calls_specialists_as_tools(api, scripted, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "CHAT_AGENT_MODE", "team")
     api.post("/admin/demo-data", {})
     sid = api.post("/chat/sessions", {}).json()["id"]
 
@@ -175,6 +189,31 @@ def test_chat_supervisor_calls_specialists_as_tools(api, scripted):
     assert any(set(e["tools_seen"]) == {"ask_purchasing_agent", "ask_sales_agent"} for e in hub)
 
 
+def test_chat_accountant_answers_with_the_conversation_and_tools(api, scripted):
+    """The default chat: one accountant agent, every data tool, the conversation in its prompt; no instant tables."""
+    api.post("/admin/demo-data", {})
+    sid = api.post("/chat/sessions", {}).json()["id"]
+
+    def ask(text):
+        api.post(f"/chat/sessions/{sid}/messages", {"text": text})
+        for _ in range(200):
+            last = api.get(f"/chat/sessions/{sid}").json()["messages"][-1]
+            if last["status"] != "PENDING":
+                return last
+            time.sleep(0.1)
+        raise AssertionError("no answer")
+
+    p = ask("What was my net profit this month, by category?")     # was an instant table; now the accountant
+    assert p["payload"]["model_used"].endswith("Accountant") and "from the snapshot" in p["content"]
+    w = ask("Why is ER-1005 selling so fast?")
+    assert '"label":"ER-1005"' in w["content"].replace(" ", "")
+    lo = ask("No, I asked for the least selling item across category")
+    assert '"order":"lowest"' in lo["content"].replace(" ", "")
+    acc = [e for e in scripted.log if "Personal Accountant" in e["agent"]]
+    assert {"rank_designs_by_sales", "get_label_details", "get_inventory_health", "search_knowledge"} <= set(acc[0]["bound"])
+    assert not [e for e in scripted.log if "Head Accountant" in e["agent"]]    # no supervisor hop
+
+
 def test_mcp_http_endpoint_requires_token_and_lists_tools(client, owner):
     hdr = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
@@ -182,13 +221,13 @@ def test_mcp_http_endpoint_requires_token_and_lists_tools(client, owner):
     r = client.post("/mcp", json=body, headers={**hdr, **owner})
     assert r.status_code == 200, r.text
     names = [t["name"] for t in r.json()["result"]["tools"]]
-    assert "get_label_details" in names and "search_knowledge" in names and len(names) == 15
+    assert "get_label_details" in names and "search_knowledge" in names and len(names) == 17
     call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": {"name": "search_knowledge", "arguments": {"query": "GST on imitation jewellery", "k": 2}}}
     res = client.post("/mcp", json=call, headers={**hdr, **owner}).json()["result"]
     payload = json.loads(res["content"][0]["text"])
     assert payload["results"][0]["source"] == "gst_billing_and_compliance.md"
-    for method, key, count in (("resources/list", "resources", 7), ("prompts/list", "prompts", 8)):
+    for method, key, count in (("resources/list", "resources", 7), ("prompts/list", "prompts", 9)):
         listed = client.post("/mcp", json={"jsonrpc": "2.0", "id": 3, "method": method, "params": {}},
                              headers={**hdr, **owner}).json()["result"][key]
         assert len(listed) == count, method
@@ -202,7 +241,7 @@ def test_skills_follow_the_agent_skills_format():
     from app.ai.agents.skills import all_skills, skills_prompt
 
     skills = all_skills()   # parsing validates frontmatter, names and folders
-    assert len(skills) == 8 and all(s.description for s in skills.values())
+    assert len(skills) == 9 and all(s.description for s in skills.values())
     for spec in ALL_SPECS:
         text = skills_prompt(spec.skills)
         assert skills["output-rules"].body in text and "---" not in text.splitlines()[0]

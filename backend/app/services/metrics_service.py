@@ -208,6 +208,41 @@ def sales_by_design(db: Session, start: date, end: date) -> dict[int, tuple[int,
     return {d: (int(q or 0), _q(v)) for d, q, v in rows}
 
 
+def rank_designs_by_sales(db: Session, start: date, end: date, order: str = "lowest", category_id: int | None = None,
+                          in_stock_only: bool = True, limit: int = 15, snap: Snapshot | None = None) -> dict:
+    """Every active design ranked by pieces sold in [start, end], designs that sold nothing included (they are the
+    lowest sellers). Ties go to the 30-day, then 90-day sales, then the longest time since the last sale.
+    Designs that first came in after `start` are left out of the lowest list: they had no fair chance to sell.
+    Also returns the lowest (or highest) seller of each category."""
+    snap = snap or snapshot(db, include_inactive=False)
+    sales = sales_by_design(db, start, end)
+    rows = []
+    young = 0
+    for i, d in snap.designs.items():
+        st = snap.states[i]
+        if not d.is_active or (category_id and d.category_id != category_id):
+            continue
+        if in_stock_only and st.current_stock <= 0:
+            continue
+        if order == "lowest" and (not st.first_movement_on or st.first_movement_on > start):
+            young += 1
+            continue
+        qty, value = sales.get(i, (0, Decimal("0")))
+        rows.append({"label": d.label, "name": d.name, "category": d.category.name, "sold": qty,
+                     "sales_value": float(value), "sold_30d": st.sold_30d, "sold_90d": st.sold_90d,
+                     "current_stock": st.current_stock, "days_since_last_sale": st.days_since_last_sale,
+                     "never_sold": st.last_sale_on is None})
+    sign = 1 if order == "lowest" else -1
+    rows.sort(key=lambda r: (sign * r["sold"], sign * r["sales_value"], sign * r["sold_30d"], sign * r["sold_90d"],
+                             -sign * (r["days_since_last_sale"] or 0), r["label"]))
+    per_category: dict[str, dict] = {}
+    for r in rows:
+        per_category.setdefault(r["category"], r)
+    return {"order": order, "designs_ranked": len(rows), "designs_with_no_sale": sum(1 for r in rows if not r["sold"]),
+            "new_designs_left_out": young, "rows": rows[:limit],
+            "per_category": sorted(per_category.values(), key=lambda r: r["category"])}
+
+
 def month_key(d: date) -> str:
     return f"{d.year:04d}-{d.month:02d}"
 
@@ -264,3 +299,48 @@ def series_points(starts: list[date], per_month: dict) -> list[dict]:
         units, value = per_month.get(mk, [0, Decimal("0")]) if per_month else (0, Decimal("0"))
         pts.append({"month": mk, "label": MONTH_ABBR[s.month - 1], "units": int(units), "value": float(_q(value))})
     return pts
+
+
+def inventory_health(db: Session, snap: Snapshot | None = None, category_id: int | None = None) -> list[dict]:
+    """An accountant's view of each category's stock: what it is worth, how fast it sells and how long it lasts.
+    - sell_through_90d_pct: pieces sold in 90 days / (sold + still in stock): how much of what was there sold
+    - days_of_cover: days the current stock lasts at the last 90 days' selling rate (None: nothing sold)
+    - turnover_per_year: cost of the pieces sold in a year (90 days x 4) / stock value at cost
+    - dead_stock_value: money in designs with no sale for the shop's dead-stock days"""
+    snap = snap or snapshot(db, include_inactive=False)
+    groups: dict[int, dict] = {}
+    for i, d in snap.designs.items():
+        if not d.is_active or (category_id and d.category_id != category_id):
+            continue
+        st = snap.states[i]
+        g = groups.setdefault(d.category_id, {"category": d.category.name, "designs": 0, "pieces_in_stock": 0,
+                                               "stock_value_cost": Decimal("0"), "sold_30d": 0, "sold_90d": 0,
+                                               "cost_sold_90d": Decimal("0"), "dead_stock_value": Decimal("0"),
+                                               "dead_designs": 0, "out_of_stock": 0, "low_stock": 0,
+                                               "never_sold_designs": 0})
+        g["designs"] += 1
+        g["pieces_in_stock"] += max(st.current_stock, 0)
+        g["stock_value_cost"] += max(st.stock_value_cost, Decimal("0"))
+        g["sold_30d"] += st.sold_30d
+        g["sold_90d"] += st.sold_90d
+        g["cost_sold_90d"] += st.last_unit_cost * st.sold_90d
+        if st.status == StockStatus.DEAD:
+            g["dead_designs"] += 1
+            g["dead_stock_value"] += st.stock_value_cost
+        elif st.status == StockStatus.OUT:
+            g["out_of_stock"] += 1
+        elif st.status == StockStatus.LOW:
+            g["low_stock"] += 1
+        if st.last_sale_on is None and st.current_stock > 0:
+            g["never_sold_designs"] += 1
+    out = []
+    for g in groups.values():
+        sold90, stock = g["sold_90d"], g["pieces_in_stock"]
+        value = g["stock_value_cost"]
+        out.append({**g, "stock_value_cost": float(_q(value)), "dead_stock_value": float(_q(g["dead_stock_value"])),
+                    "cost_sold_90d": float(_q(g["cost_sold_90d"])),
+                    "sell_through_90d_pct": round(sold90 / (sold90 + stock) * 100, 1) if sold90 + stock else None,
+                    "days_of_cover": round(stock / (sold90 / 90)) if sold90 else None,
+                    "turnover_per_year": round(float(g["cost_sold_90d"] * 4 / value), 2) if value else None})
+    return sorted(out, key=lambda r: -r["stock_value_cost"])
+

@@ -32,6 +32,7 @@ SORTS = {
     "current_stock": (lambda d, s: s.current_stock, False),
     "-current_stock": (lambda d, s: s.current_stock, True),
     "-sold_last_30d": (lambda d, s: s.sold_30d, True),
+    "sold_last_30d": (lambda d, s: s.sold_30d, False),
     "-stock_value": (lambda d, s: s.stock_value_cost, True),
     "-updated_at": (lambda d, s: d.updated_at or d.created_at, True),
     "-created_at": (lambda d, s: d.id, True),

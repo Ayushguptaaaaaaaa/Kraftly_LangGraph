@@ -93,6 +93,14 @@ def shop_snapshot(db: Session) -> dict:
     from app.services import explorer_service
 
     who = explorer_service.summary(db, month.start, month.end)
+    from datetime import timedelta
+
+    from app.core import clock
+
+    msnap = metrics_service.snapshot(db, include_inactive=False)
+    today = clock.today()
+    low = metrics_service.rank_designs_by_sales(db, today - timedelta(days=29), today, "lowest", limit=10, snap=msnap)
+    health = metrics_service.inventory_health(db, snap=msnap)
     pick = ("name", "category", "units_sold", "units_returned", "net_revenue", "cogs", "net_profit", "margin_pct")
 
     def rows(rep):
@@ -121,6 +129,19 @@ def shop_snapshot(db: Session) -> dict:
         "sales_trend_6_months": [{"month": t["label"], "units": t["units"], "value": t["value"]} for t in ov["sales_trend"]],
         "categories": [{"name": c["name"], "pieces_in_stock": c["pieces"], "sold_this_month": c["sold_units"]}
                        for c in ov["category_breakdown"]],
+        # lowest SALES (fewest pieces sold), which is not the same as low STOCK (sold_out_and_low)
+        "lowest_sellers_last_30_days": {
+            "designs_in_stock_with_no_sale": low["designs_with_no_sale"],
+            "new_designs_left_out": low["new_designs_left_out"],
+            "designs": [{"label": r["label"], "name": r["name"], "category": r["category"], "sold_30d": r["sold"],
+                         "sold_90d": r["sold_90d"], "stock": r["current_stock"],
+                         "days_since_last_sale": r["days_since_last_sale"]} for r in low["rows"]],
+            "lowest_per_category": [{"category": r["category"], "label": r["label"], "sold_30d": r["sold"],
+                                     "stock": r["current_stock"]} for r in low["per_category"]]},
+        "inventory_health_by_category": [
+            {k: r[k] for k in ("category", "pieces_in_stock", "stock_value_cost", "sold_30d", "sold_90d",
+                               "sell_through_90d_pct", "days_of_cover", "turnover_per_year", "dead_stock_value",
+                               "never_sold_designs")} for r in health],
         "latest_insights_headline": latest["headline"] if latest else None,
     }
 
@@ -144,7 +165,11 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
             snap = shop_snapshot(db)
         job_service.update_step(job_id, "think", "DONE")
         verdict = _screen(question)
-        quick = instant_answers.answer(question, snap) if get_settings().CHAT_INSTANT_ANSWERS else None
+        # The AI accountant answers by default. Rule-based answers come first only when switched on, or when no AI
+        # model is set up at all; a correction ("no, I asked for...") needs the conversation, so it goes to the AI.
+        instant_first = get_settings().CHAT_INSTANT_ANSWERS or not model_manager.chat_kinds()
+        quick = (instant_answers.answer(question, snap)
+                 if instant_first and not (history and instant_answers.is_correction(question)) else None)
         checks = None
         if not verdict.allowed:
             from app.ai.guardrails.input_guard import SUGGESTIONS
@@ -157,7 +182,10 @@ def _answer(job_id: str, msg_id: int, user_id: int, role: str, question: str, hi
             ans, model = quick, "instant"
             job_service.update_step(job_id, "answer", "DONE", model_used="instant")
         elif not use_ai:
-            ans, model = instant_answers.answer(question, snap, strict=False), "rule-based · daily AI answers used up"
+            ans = instant_answers.answer(question, snap, strict=False,
+                                         note="Today's AI answers for this shop are used up, so here are the exact "
+                                              "numbers without the AI's explanation.")
+            model = "rule-based · daily AI answers used up"
             job_service.update_step(job_id, "answer", "DONE", model_used="rule-based")
         else:
             model_manager.count("chat")
@@ -194,7 +222,7 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
     answer, then the prompt-leak and grounded-number checks. Returns (answer, model_used, checks)."""
     from app.ai import instant_answers, tracing
     from app.ai.agents.registry import CHAT_SUPERVISOR
-    from app.ai.graphs.chat import agents_label, answer_question
+    from app.ai.graphs.chat import agents_label, answer_as_accountant, answer_question
     from app.ai.guardrails import grounding, output_guard, pii, record
     from app.ai.llm import model_manager
     from app.ai.outputs import ChatAnswer
@@ -208,8 +236,9 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
 
     async def work(llm, callbacks):
         consulted.clear()
-        ans, agents = await answer_question(llm, callbacks, question=asked, history=said,
-                                            role="owner" if role == "OWNER" else "admin", snapshot=snap)
+        ask = answer_as_accountant if get_settings().CHAT_AGENT_MODE != "team" else answer_question
+        ans, agents = await ask(llm, callbacks, question=asked, history=said,
+                                role="owner" if role == "OWNER" else "admin", snapshot=snap)
         consulted.extend(agents)
         return [ans]
 
@@ -218,7 +247,10 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
     with pii.protect(names=names) as vault, tracing.trace("chat", shop_id=current_shop_id(), tags=[role.lower()]):
         outs, model = run_agent_step(
             job_id=job_id, step_keys=["answer"], work=work,
-            fallback=lambda: [instant_answers.answer(question, snap, strict=False)],
+            fallback=lambda: [instant_answers.answer(
+                question, snap, strict=False,
+                note="The AI accountant is busy right now (free AI quota), so here are the exact numbers without its "
+                     "explanation. Ask again in a minute for a full answer.")],
             kinds=model_manager.chat_kinds(), retries=1)
         if model == "rule-based":            # computed from the data: nothing to check
             return outs[0], model, None
