@@ -297,7 +297,7 @@ function MobileTabBar({ onMore }: { onMore: () => void }) {
   ];
   return (
     <Box
-      className="no-print"
+      className="no-print hide-with-keyboard"
       style={{
         position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 150, height: 64,
         paddingBottom: "env(safe-area-inset-bottom)", background: "var(--jaa-surface)",

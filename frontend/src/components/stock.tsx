@@ -35,6 +35,7 @@ import { milestone } from "../lib/confetti";
 import { formatINR, todayISO } from "../lib/format";
 import { CustomerPicker, DealerPicker } from "./contacts";
 import { LabelCode, PhotoThumb, StatusBadge } from "./ui";
+import { isTouchScreen } from "../lib/keyboard";
 import { useIsPhone } from "../lib/responsive";
 
 export interface StockTarget {
@@ -174,7 +175,8 @@ export function QuickStockForm({
           size="lg"
           styles={{ input: { textAlign: "center", fontWeight: 700, fontSize: 24 } }}
           aria-label="Quantity"
-          data-autofocus={autoFocusQty || undefined}
+          inputMode="numeric"
+          data-autofocus={(autoFocusQty && !isTouchScreen()) || undefined}
         />
         <ActionIcon size={42} radius="xl" variant="light" color="gray" aria-label="More" onClick={() => setQty((q) => q + 1)}>
           <IconPlus size={18} />
@@ -392,7 +394,7 @@ export function DesignPicker({ value, onPick, autoFocus, placeholder = "Type a l
           rightSection={isFetching ? <Loader size="xs" /> : null}
           value={search}
           placeholder={placeholder}
-          autoFocus={autoFocus}
+          autoFocus={autoFocus && !isTouchScreen()}
           aria-label="Find design"
           onChange={(e) => {
             setSearch(e.currentTarget.value);

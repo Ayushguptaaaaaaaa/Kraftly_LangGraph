@@ -309,6 +309,8 @@ export function ChatPanel({ height = "100%", onMinimize }: { height?: string | n
               }
             }}
             disabled={pending}
+            // phones: once the keyboard has opened, show the latest messages just above the question box
+            onFocus={() => setTimeout(() => viewport.current?.scrollTo({ top: viewport.current.scrollHeight }), 350)}
             aria-label="Your question"
           />
           <ActionIcon size={38} radius="xl" variant="gradient" gradient={{ from: "gold.4", to: "gold.8" }} onClick={() => ask(text)} loading={sending} disabled={!text.trim() || pending} aria-label="Send">

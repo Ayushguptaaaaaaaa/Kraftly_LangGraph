@@ -19,7 +19,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { ApiError } from "./api/client";
 import App from "./App";
+import { watchKeyboard } from "./lib/keyboard";
 import { theme } from "./theme";
+
+watchKeyboard();
 
 const queryClient = new QueryClient({
   defaultOptions: {

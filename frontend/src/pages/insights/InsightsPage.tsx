@@ -676,13 +676,14 @@ export default function InsightsPage() {
     <>
       {header}
       {body}
-      <Affix position={{ bottom: 90, right: 20 }} className="no-print">
+      <Affix position={{ bottom: 90, right: 20 }} className="no-print hide-with-keyboard">
         <Button radius="xl" size="md" leftSection={<IconMessageChatbot size={20} />} onClick={openChat} variant="gradient" gradient={{ from: "gold.5", to: "gold.8" }} style={{ boxShadow: "0 8px 24px rgba(157,122,24,.35)" }}>
           Ask AI
         </Button>
       </Affix>
       <Drawer opened={chatOpen} onClose={closeChat} position="right" size="100%" withCloseButton padding={0} title={<Text fw={700} px="md">AI Accountant</Text>}>
-        <Box h="calc(100dvh - 70px)" p="xs"><ChatPanel height="100%" /></Box>
+        {/* --vvh: the part of the screen the keyboard leaves visible, so the question box stays above it */}
+        <Box h="calc(var(--vvh, 100dvh) - 70px)" p="xs"><ChatPanel height="100%" /></Box>
       </Drawer>
     </>
   );
