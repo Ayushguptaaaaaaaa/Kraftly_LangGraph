@@ -1,7 +1,9 @@
 # CI: backend lint + tests (PostgreSQL) + offline AI eval gate, frontend type-check + tests + build, and the API
-# image. Pushes to main or production-grade also publish the image to GitHub Container Registry (ghcr.io/<owner>/kraftly-api)
-# and the web app to Azure Static Web Apps.
-# Tests need no secrets (scripted fake model, offline embeddings); the web deploy uses AZURE_STATIC_WEB_APPS_API_TOKEN.
+# image. Pushes to main or production-grade also publish the image to GitHub Container Registry (ghcr.io/<owner>/kraftly-api),
+# put it live on the Azure Container App, and then publish the web app to Azure Static Web Apps.
+# Tests need no secrets (scripted fake model, offline embeddings). Deploys log in to Azure with OIDC: the repository
+# variables AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID name an identity that trusts only this repo's
+# deploy branches and may change only the API app and the web app. No Azure password is stored in GitHub.
 name: CI
 
 on:
@@ -107,12 +109,52 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  web:
-    # Publishes the web app to Azure Static Web Apps after the frontend checks pass (pushes to the deploy branches).
-    # The API lives on its own domain, so its address is built into the app; the deploy key is a repository secret.
-    needs: [frontend]
+  deploy-api:
+    # Puts the image this run built live on the Container App, then waits until the new revision is ready.
+    needs: [image]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production-grade')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # lets the job ask GitHub for the short-lived token Azure checks (OIDC)
+    env:
+      APP: kraftly-api-sg
+      RG: Kraftly_rg
+      API_HOST: kraftly-api-sg.nicedune-baa54d32.southeastasia.azurecontainerapps.io
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the image
+        run: |
+          az containerapp update -n "$APP" -g "$RG" --only-show-errors -o none \
+            --image "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/kraftly-api:${GITHUB_SHA}"
+      - name: Wait until the new revision is ready
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null --max-time 60 "https://$API_HOST/readyz" || true   # wakes the app if it sleeps
+            revs=$(az containerapp show -n "$APP" -g "$RG" -o tsv \
+              --query "[properties.latestRevisionName, properties.latestReadyRevisionName]" | tr '\n' ' ')
+            set -- $revs
+            if [ "$1" = "${2:-}" ] && curl -fsS --max-time 60 "https://$API_HOST/readyz"; then
+              echo; echo "revision $1 is live"; exit 0
+            fi
+            sleep 10
+          done
+          echo "the new revision did not become ready"; exit 1
+
+  web:
+    # Publishes the web app to Azure Static Web Apps once the API it calls is live. The API has its own domain, so
+    # its address is built into the app. The deploy key is fetched from Azure at deploy time (never stored in
+    # GitHub), so resetting it in Azure needs no change here.
+    needs: [deploy-api]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production-grade')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     env:
       VITE_API_BASE_URL: https://kraftly-api-sg.nicedune-baa54d32.southeastasia.azurecontainerapps.io/api/v1
     steps:
@@ -126,9 +168,19 @@ jobs:
         working-directory: frontend
       - run: npx vite build
         working-directory: frontend
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Fetch the deploy key
+        run: |
+          key=$(az staticwebapp secrets list -n kraftly-web -g Kraftly_rg --query properties.apiKey -o tsv)
+          echo "::add-mask::$key"
+          echo "SWA_TOKEN=$key" >> "$GITHUB_ENV"
       - uses: Azure/static-web-apps-deploy@v1
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          azure_static_web_apps_api_token: ${{ env.SWA_TOKEN }}
           action: upload
           app_location: frontend/dist
           skip_app_build: true
