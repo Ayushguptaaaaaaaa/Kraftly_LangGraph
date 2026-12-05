@@ -1,6 +1,7 @@
 # CI: backend lint + tests (PostgreSQL) + offline AI eval gate, frontend type-check + tests + build, and the API
-# image. Pushes to main or production-grade also publish the image to GitHub Container Registry (ghcr.io/<owner>/kraftly-api).
-# No secrets are needed: tests use the scripted fake model and offline embeddings.
+# image. Pushes to main or production-grade also publish the image to GitHub Container Registry (ghcr.io/<owner>/kraftly-api)
+# and the web app to Azure Static Web Apps.
+# Tests need no secrets (scripted fake model, offline embeddings); the web deploy uses AZURE_STATIC_WEB_APPS_API_TOKEN.
 name: CI
 
 on:
@@ -105,3 +106,30 @@ jobs:
             ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  web:
+    # Publishes the web app to Azure Static Web Apps after the frontend checks pass (pushes to the deploy branches).
+    # The API lives on its own domain, so its address is built into the app; the deploy key is a repository secret.
+    needs: [frontend]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production-grade')
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: https://kraftly-api.bravestone-cdd72857.centralindia.azurecontainerapps.io/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx vite build
+        working-directory: frontend
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: frontend/dist
+          skip_app_build: true
+          skip_api_build: true
