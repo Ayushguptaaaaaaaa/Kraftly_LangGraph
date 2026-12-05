@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 from app.services import period_service
 
 
@@ -19,7 +20,7 @@ def test_day_period(client):
 def _shop(api):
     c = api.category("Earrings", label_prefix="ER", subcategories=["Studs", "Hoops"])
     subs = {s["name"]: s["id"] for s in api.get(f"/categories/{c['id']}").json()["subcategories"]}
-    start = str(date.today() - timedelta(days=10))
+    start = str(shop_today() - timedelta(days=10))
     a = api.designs(c["id"], [{"label": "ER-1", "cost_price": 100, "selling_price": 150, "opening_stock": 10}],
                     subcategory_id=subs["Studs"], opening_date=start)[0]
     b = api.designs(c["id"], [{"label": "ER-2", "cost_price": 200, "selling_price": 300, "opening_stock": 5}],
@@ -65,7 +66,7 @@ def test_profit_for_many_windows_matches_one_window_at_a_time(api):
     from app.services import profit_service
 
     _, a, b = _shop(api)
-    t = date.today()
+    t = shop_today()
     for days_ago, design, mtype, qty in [(9, a, "SALE", 2), (6, a, "CUSTOMER_RETURN", 1), (6, b, "SALE", 1),
                                           (3, b, "SALE", 2), (0, a, "SALE", 1)]:
         assert api.move(design["id"], mtype, qty, occurred_on=str(t - timedelta(days=days_ago))).status_code == 201

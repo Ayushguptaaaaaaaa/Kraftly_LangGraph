@@ -1,11 +1,13 @@
-from datetime import date, timedelta
+from datetime import timedelta
+
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 
 
 def _setup(api):
     """Two categories; designs opened yesterday with 10 pieces and sold out (the '102 pieces' scenario)."""
     nk = api.category("Necklaces", label_prefix="NL", icon="necklace")
     er = api.category("Earrings", label_prefix="ER")
-    y = str(date.today() - timedelta(days=1))
+    y = str(shop_today() - timedelta(days=1))
     n1 = api.designs(nk["id"], [{"label": "NL-1", "cost_price": 300000, "selling_price": 360000, "opening_stock": 10}],
                      opening_date=y)[0]
     n2 = api.designs(nk["id"], [{"label": "NL-2", "cost_price": 35000, "selling_price": 45000, "opening_stock": 10}],

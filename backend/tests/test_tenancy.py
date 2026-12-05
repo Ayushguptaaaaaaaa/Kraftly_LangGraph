@@ -8,6 +8,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import text
 
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 from tests.conftest import Api, _login
 
 MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
@@ -32,7 +33,7 @@ def api_b(client, shop_b):
 
 def _stock(api, label="NL-1"):
     cat = api.category("Necklaces", label_prefix="NL", icon="necklace")
-    opened = str(date.today() - timedelta(days=10))
+    opened = str(shop_today() - timedelta(days=10))
     design = api.designs(cat["id"], [{"label": label, "cost_price": 1000, "selling_price": 1500,
                                       "opening_stock": 5}], opening_date=opened)[0]
     return cat, design
@@ -67,7 +68,7 @@ def test_business_keys_are_unique_per_shop_not_globally(api, api_b):
     _, b = _stock(api_b)                       # same category name, prefix and label in the other shop
     assert a["label"] == b["label"] == "NL-1" and a["id"] != b["id"]
     bill_a, bill_b = _bill(api, a["id"]), _bill(api_b, b["id"])
-    year = date.today().year
+    year = shop_today().year
     assert bill_a["number"] == bill_b["number"] == f"INV-{year}-00001"   # each shop has its own bill series
     assert _bill(api, a["id"])["number"] == f"INV-{year}-00002"
 
@@ -81,7 +82,7 @@ def test_batch_bill_numbers_continue_the_shops_series_and_skip_used_numbers(api,
 
     _, a = _stock(api)
     _bill(api, a["id"]), _bill(api, a["id"])          # INV-<year>-00001 and -00002 are taken
-    year = date.today().year
+    year = shop_today().year
     with shop_scope(1), SessionLocal() as db:
         db.query(Setting).filter(Setting.key == "bill_seq").one().value = 0   # as if the counter were older
         numbers = billing_service.next_bill_numbers(db, [date(year, 1, 5), date(year, 1, 5), date(year - 1, 12, 9)])

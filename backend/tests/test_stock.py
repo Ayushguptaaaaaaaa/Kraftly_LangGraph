@@ -1,11 +1,13 @@
-from datetime import date, timedelta
+from datetime import timedelta
+
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 
 
 def _setup(api, stock=10, min_stock=3):
     c = api.category("Earrings", label_prefix="ER")
     return api.designs(c["id"], [{"label": "ER-1", "cost_price": 100, "selling_price": 150,
                                   "opening_stock": stock, "min_stock": min_stock}],
-                       opening_date=str(date.today() - timedelta(days=20)))[0]
+                       opening_date=str(shop_today() - timedelta(days=20)))[0]
 
 
 def test_sale_reduces_and_void_restores(api):
@@ -34,10 +36,10 @@ def test_cannot_void_in_that_goes_negative(api):
 
 def test_backdated_and_future(api):
     d = _setup(api, stock=3)
-    old = str(date.today() - timedelta(days=30))  # before opening stock existed
+    old = str(shop_today() - timedelta(days=30))  # before opening stock existed
     r = api.move(d["id"], "SALE", 1, occurred_on=old)
     assert r.status_code == 409
-    fut = str(date.today() + timedelta(days=1))
+    fut = str(shop_today() + timedelta(days=1))
     assert api.move(d["id"], "SALE", 1, occurred_on=fut).status_code == 422
 
 

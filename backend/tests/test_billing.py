@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 import time
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
 from app.core import email as mailer
 from app.core.clock import now_utc
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 from tests.conftest import Api
 from tests.test_accounts import PASSWORD, bearer, last_link, login, signup_body
 
@@ -51,7 +52,7 @@ def shop_id_of(api) -> int:
 
 def pay(api, plan: str = "pro", period: str = "MONTHLY", reference: str = "412345678901", method: str = "UPI"):
     return api.post("/billing/payments", {"plan_id": plan_id(api, plan), "period": period, "method": method,
-                                          "reference": reference, "paid_on": str(date.today())})
+                                          "reference": reference, "paid_on": str(shop_today())})
 
 
 # ---------------------------------------------------------------- trial and plans
@@ -82,7 +83,7 @@ def test_payment_details_are_checked(client):
     assert pay(api, method="NETBANKING", reference="N123456789").status_code == 201   # bank reference
     assert pay(api, reference="412345678901").json()["error"]["code"] == "PAYMENT_PENDING"
     future = api.post("/billing/payments", {"plan_id": plan_id(api, "pro"), "period": "MONTHLY", "method": "UPI",
-                                            "reference": "512345678901", "paid_on": str(date.today() + timedelta(1))})
+                                            "reference": "512345678901", "paid_on": str(shop_today() + timedelta(1))})
     assert future.status_code == 422
 
 
@@ -98,7 +99,7 @@ def test_approved_payment_starts_after_the_trial_and_gives_a_receipt(client, pla
     done = platform.post(f"/platform/payments/{r.json()['id']}/review", {"approve": True})
     assert done.status_code == 200, done.text
     out = done.json()
-    trial_end = date.today() + timedelta(days=14)
+    trial_end = shop_today() + timedelta(days=14)
     assert out["status"] == "APPROVED" and re.fullmatch(r"KRF-\d{4}-\d{5}", out["receipt_number"])
     assert out["period_start"] == str(trial_end + timedelta(days=1))            # trial days are not lost
     assert mailer.outbox[-1].to == "owner1@example.com" and "Payment received" in mailer.outbox[-1].subject
@@ -162,7 +163,7 @@ def test_platform_admin_can_extend_a_shop(client, platform):
     sid = shop_id_of(api)
     set_shop(sid, trial_ends_at=now_utc() - timedelta(days=30))
     assert api.get("/billing").json()["status"] == "EXPIRED"
-    until = date.today() + timedelta(days=60)
+    until = shop_today() + timedelta(days=60)
     r = platform.put(f"/platform/shops/{sid}/subscription", {"plan_id": plan_id(api, "basic"), "paid_until": str(until)})
     assert r.status_code == 200 and r.json()["status"] == "ACTIVE"
     b = api.get("/billing").json()

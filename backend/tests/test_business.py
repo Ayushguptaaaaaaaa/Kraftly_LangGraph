@@ -1,6 +1,7 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 from app.services import costing_service
 
 
@@ -27,11 +28,11 @@ def test_inflation_override_precedence(api):
 
 def test_reorder_baseline_and_status(api):
     c = api.category("Earrings", label_prefix="ER")
-    start = str(date.today() - timedelta(days=60))
+    start = str(shop_today() - timedelta(days=60))
     d = api.designs(c["id"], [{"label": "ER-1", "cost_price": 100, "selling_price": 150, "opening_stock": 10,
                                "min_stock": 3}], opening_date=start)[0]
     for i in range(5):
-        api.move(d["id"], "SALE", 2, occurred_on=str(date.today() - timedelta(days=i * 5)))
+        api.move(d["id"], "SALE", 2, occurred_on=str(shop_today() - timedelta(days=i * 5)))
     det = api.get(f"/designs/{d['id']}").json()
     assert det["current_stock"] == 0 and det["status"] == "OUT" and det["demand_class"] == "HIGH"
     base = api.get("/reorder/baseline").json()

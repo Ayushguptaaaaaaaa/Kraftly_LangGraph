@@ -1,10 +1,12 @@
-from datetime import date, timedelta
+from datetime import timedelta
+
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 
 
 def _shop(api):
     nk = api.category("Necklaces", label_prefix="NL", icon="necklace")
     fj = api.category("Fashion", label_prefix="FJ", icon="earring")
-    y = str(date.today() - timedelta(days=40))
+    y = str(shop_today() - timedelta(days=40))
     n1 = api.designs(nk["id"], [{"label": "NL-1", "cost_price": 100000, "selling_price": 120000, "opening_stock": 10}],
                      opening_date=y)[0]
     f1 = api.designs(fj["id"], [{"label": "FJ-1", "cost_price": 500, "selling_price": 900, "opening_stock": 50,
@@ -62,7 +64,7 @@ def test_mix_filters_top_customer_in_country_and_month(api):
     for cust, item, qty in ((a, f1, 5), (b, n1, 2), (c, n1, 1), (a, f1, 3)):
         assert api.post("/bills", {"customer_id": cust["id"], "items": [{"design_id": item["id"], "quantity": qty}]}
                         ).status_code == 201
-    today = date.today()
+    today = shop_today()
     month = {"date_from": str(today.replace(day=1)), "date_to": str(today)}
     india = api.get("/explore/sales", params={**month, "country": "India", "group_by": "customer"}).json()
     assert india["items"][0]["label"] == "Rohit Iyer"  # ₹1.2 L beats 8 × ₹900

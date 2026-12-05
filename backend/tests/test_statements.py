@@ -1,11 +1,12 @@
 """Item statement (stock ledger) and customer / dealer statements."""
-from datetime import date, timedelta
+from datetime import timedelta
 
+from app.core.clock import today as shop_today  # the shop's day (IST), as the app counts it
 from tests.test_tenancy import _stock, api_b, shop_b  # noqa: F401, F811  (fixtures)
 
 
 def _period(days_back: int = 3) -> dict:
-    t = date.today()
+    t = shop_today()
     return {"period_type": "custom", "start": str(t - timedelta(days=days_back)), "end": str(t)}
 
 

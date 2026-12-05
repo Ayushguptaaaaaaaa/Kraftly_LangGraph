@@ -115,7 +115,7 @@ def state(db: Session, shop: Shop) -> State:
         return State("FREE", None, None, None)
     now_day = today()
     paid_plan = db.get(Plan, shop.plan_id) if shop.plan_id else None
-    trial_end = shop.trial_ends_at.date() if shop.trial_ends_at else None
+    trial_end = shop.trial_ends_at.astimezone(tz()).date() if shop.trial_ends_at else None   # the shop's day, not UTC's
     if shop.paid_until and shop.paid_until >= now_day:
         return State("ACTIVE", paid_plan, shop.paid_until, (shop.paid_until - now_day).days)
     if trial_end and trial_end >= now_day:
@@ -339,7 +339,7 @@ def review_payment(db: Session, admin: User, payment_id: int, approve: bool, not
         p.review_note = (note or "").strip()[:300] or None
         if approve:
             day = today()
-            trial_end = shop.trial_ends_at.date() if shop.trial_ends_at else None
+            trial_end = shop.trial_ends_at.astimezone(tz()).date() if shop.trial_ends_at else None   # the shop's day, not UTC's
             after = [d + timedelta(days=1) for d in (shop.paid_until, trial_end) if d and d >= day]
             start = max([day, *after])              # paying early never loses trial or paid days
             p.status = PaymentStatus.APPROVED
