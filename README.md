@@ -205,7 +205,7 @@ trace, and what is sent has customer names as placeholders and contact details r
 | 💬 **AI accountant chat** | Talks like the shop's accountant: understands follow-ups and corrections, explains why a design sells or doesn't, ranks best and worst sellers, answers in Hindi too; MCP tools and RAG with sources. |
 | 🛒 **Purchase plan** | One plan at a time; owner edits any quantity and approves; budget-aware; costs recalculated by code. |
 | 🔐 **Self-serve accounts** | Shops sign up with their GSTIN, confirm their email, invite staff, reset passwords. A platform-admin view. |
-| 🎬 **Live demo** | "Try the live demo": every visitor gets a private, ready-filled shop (631 designs, a year of bills, an AI report) for 24 hours, and can try the checkout: UPI, cards, net banking, Razorpay, PayPal (the demo gateway refuses the last step). |
+| 🎬 **Live demo** | "Try the live demo": every visitor gets a private, ready-filled shop (631 designs, a year of bills, an AI report) for 24 hours (the same device always comes back to its own shop, in any tab), and can try the checkout: UPI, cards, net banking, Razorpay, PayPal (the demo gateway refuses the last step). |
 | 🛡️ **AI guardrails** | Prompt-injection and topic screening, customer names masked before the model, every ₹ / % figure checked against your data, prompt-leak canary. |
 | 💳 **Subscriptions** | Free trial, plans with staff and AI limits, UPI QR / bank transfer payments checked by UTR, receipts, grace days, then read-only. Gateway checkout behind one interface (the demo gateway today). |
 | 🏪 **Many shops, one app** | Every shop's data is kept apart twice: by the app on every query and by PostgreSQL row-level security. |
@@ -272,8 +272,10 @@ npm run dev
 ### 4. Open the app
 **http://localhost:5173** → Owner `owner` / `owner`, Admin `admin` / `admin`, or **Create your shop account** (the
 confirmation email's link is printed in the backend log). Click **Load demo data** for a 12-month sample shop.
-With `DEMO_SHOP_ENABLED=true` in `backend/.env` the landing page shows **Try the live demo** (each click gets a
-private demo shop; the first one takes about a minute to prepare).
+With `DEMO_SHOP_ENABLED=true` in `backend/.env` the landing page shows **Try the live demo** (each visitor gets a
+private demo shop; the first one takes about a minute to prepare). The device keeps a signed come-back key, so a new
+tab, a closed browser or signing out returns to the same shop instead of using up another one; when all
+`DEMO_MAX_SHOPS` are taken, the one opened longest ago makes room.
 
 ### 5. Use the MCP server from an MCP client
 * **HTTP:** `POST http://localhost:8000/mcp` with `Authorization: Bearer <a Kraftly login token>` (or `MCP_API_KEY` plus `X-Shop-Id: <shop id>`).

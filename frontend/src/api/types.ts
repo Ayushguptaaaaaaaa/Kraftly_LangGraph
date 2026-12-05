@@ -66,7 +66,10 @@ export interface PayInfo {
   upi_uri: string | null; qr_svg: string | null;
   bank: { account_name: string | null; account_number: string; ifsc: string | null; bank_name: string | null } | null;
 }
-export interface LoginResponse { access_token: string; token_type: string; expires_at: string; user: User }
+export interface LoginResponse {
+  access_token: string; token_type: string; expires_at: string; user: User;
+  demo_resume?: string | null; // demo only: lets this device come back to the same demo shop
+}
 
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number; counts?: Record<string, number> }
 

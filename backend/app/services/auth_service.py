@@ -47,9 +47,10 @@ def authenticate(db: Session, identifier: str, password: str, role: Role) -> Use
         return user
 
 
-def issue_token(db: Session, user: User) -> dict:
-    token, exp = create_access_token(user.id, user.role.value, user.shop_id, user.token_version)
+def issue_token(db: Session, user: User, expires_at=None, **extra) -> dict:
+    token, exp = create_access_token(user.id, user.role.value, user.shop_id, user.token_version, expires_at)
     return {
+        **extra,
         "access_token": token,
         "token_type": "bearer",
         "expires_at": exp.isoformat(),

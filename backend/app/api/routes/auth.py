@@ -50,6 +50,11 @@ class LoginOut(BaseModel):
     token_type: str
     expires_at: str
     user: UserOut
+    demo_resume: str | None = None   # demo only: kept by the device so it comes back to the same demo shop
+
+
+class DemoIn(In):
+    resume: str | None = Field(default=None, max_length=2000)
 
 
 class SignupIn(In):
@@ -172,8 +177,11 @@ def accept_invite(body: AcceptInviteIn, db: Session = Depends(get_db), _: None =
 
 
 @router.post("/demo", response_model=LoginOut)
-def open_demo(db: Session = Depends(get_db), _: None = Depends(limit("demo"))):
-    return auth_service.issue_token(db, demo_shop_service.open_demo(db))
+def open_demo(body: DemoIn | None = None, db: Session = Depends(get_db), _: None = Depends(limit("demo"))):
+    """Opens a private demo shop. A device that sends back its `demo_resume` key returns to the shop it already
+    has (new tab, closed browser, signed out), instead of taking another one."""
+    visit = demo_shop_service.open_demo(db, body.resume if body else None)
+    return auth_service.issue_token(db, visit.owner, visit.ends_at, demo_resume=visit.resume_key)
 
 
 # ---------------------------------------------------------------- signed in

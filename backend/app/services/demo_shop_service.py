@@ -6,7 +6,10 @@ sees, and every visitor starts from the same data.
 
 * A few shops (DEMO_POOL_SIZE) are filled in the background ahead of time, so the demo opens at once.
 * A visitor's shop is deleted DEMO_SANDBOX_HOURS after they open it; a ready shop nobody opened is refilled
-  after a day, so its dates stay current. At most DEMO_MAX_SHOPS demo shops exist at a time.
+  after a day, so its dates stay current. At most DEMO_MAX_SHOPS demo shops exist at a time; when they are all
+  taken, the one opened longest ago (over RECYCLE_AFTER) makes room for the new visitor.
+* The visitor's device keeps a signed come-back key: opening the demo again (new tab, closed browser, signed
+  out) returns to the same shop instead of using up another one. The login lasts as long as the shop.
 * No scheduler is needed: the pool is topped up at start-up, whenever someone opens the demo, and by the daily
   task (python -m app.tasks daily).
 
@@ -19,7 +22,8 @@ import logging
 import secrets
 import threading
 import time
-from datetime import timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete
 
@@ -27,6 +31,7 @@ from app.core.clock import now_utc
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, refresh_stats, system_session
 from app.core.errors import AppError
+from app.core.security import create_demo_resume_key, read_demo_resume_key
 from app.core.tenant import shop_scope, start_thread, system_scope
 from app.models import Job, Shop, User
 from app.models.enums import JobStatus, Role
@@ -39,6 +44,7 @@ DEMO_DETAILS = dict(phone="9876543210", address="14 Johari Bazaar", city="Jaipur
 UNCLAIMED_MAX_AGE = timedelta(hours=20)    # a ready shop nobody took is refilled, so "today" stays today
 BROKEN_BUILD_AGE = timedelta(minutes=30)   # a shop still not ready after this was left half-built
 AI_REPORT_WAIT_SECONDS = 600
+RECYCLE_AFTER = timedelta(hours=2)    # when the demo is full, shops opened longer ago than this make room
 _build_lock = threading.Lock()
 
 
@@ -47,35 +53,84 @@ def enabled() -> bool:
 
 
 # ---------------------------------------------------------------- opening the demo
-def open_demo(db) -> User:
-    """Give the visitor a ready demo shop of their own and return its owner (the caller signs them in)."""
+@dataclass
+class DemoVisit:
+    owner: User
+    ends_at: datetime    # when this demo shop is deleted: the login lasts exactly as long
+    resume_key: str      # the device keeps it and sends it back to return to this same shop
+
+
+def open_demo(db, resume: str | None = None) -> DemoVisit:
+    """Give the visitor their demo shop and its owner (the caller signs them in). A device that already has a
+    demo shop (it sends its come-back key) gets the same shop back: a new tab or a closed browser on a phone
+    must not use up another shop, or the demo fills up with abandoned shops and turns visitors away."""
     if not enabled():
         raise AppError("NOT_FOUND", "The demo is not available.", 404)
-    claimed = _claim()
-    maintain_in_background()                       # top the pool up again
-    if not claimed:
-        if _count() >= get_settings().DEMO_MAX_SHOPS:
+    claimed = _resume(resume) if resume else None
+    if claimed:
+        log.info("Demo shop %s reopened by its visitor", claimed[0])
+    else:
+        claimed = _claim()
+        # full: wait for a shop already being filled, else free the oldest one; only if neither, the demo is busy
+        if (not claimed and _count() >= get_settings().DEMO_MAX_SHOPS and not _count(building=True)
+                and not _recycle_oldest()):
+            maintain_in_background()
             raise AppError("DEMO_BUSY", "The demo is very busy right now. Please try again in a few minutes.", 503)
-        raise AppError("DEMO_NOT_READY", "Your demo shop is being prepared. This takes about a minute.", 503,
-                       {"retry_after": 10})
-    shop_id, owner_id = claimed
+        maintain_in_background()                   # top the pool up again (and fill the place just freed)
+        if not claimed:
+            raise AppError("DEMO_NOT_READY", "Your demo shop is being prepared. This takes about a minute.", 503,
+                           {"retry_after": 10})
+    shop_id, owner_id, claimed_at = claimed
+    ends_at = (claimed_at + timedelta(hours=get_settings().DEMO_SANDBOX_HOURS)).astimezone(UTC)
     with shop_scope(shop_id):
-        return db.get(User, owner_id)
+        owner = db.get(User, owner_id)
+    return DemoVisit(owner, ends_at, create_demo_resume_key(shop_id, owner_id, ends_at))
 
 
-def _claim() -> tuple[int, int] | None:
+def _resume(key: str) -> tuple[int, int, datetime] | None:
+    """The shop a come-back key points to, if that demo shop still exists and is still the visitor's."""
+    found = read_demo_resume_key(key)
+    if not found:
+        return None
+    shop_id, owner_id = found
+    with system_session() as s:
+        shop = s.get(Shop, shop_id)
+        if not shop or not shop.is_demo or shop.demo_claimed_at is None:
+            return None
+        if now_utc() - shop.demo_claimed_at > timedelta(hours=get_settings().DEMO_SANDBOX_HOURS):
+            return None                                # its time is up (clean-up has not run yet)
+        owner_ok = s.query(User.id).filter(User.id == owner_id, User.shop_id == shop_id, User.is_active.is_(True),
+                                           User.role == Role.OWNER).scalar()
+        return (shop_id, owner_id, shop.demo_claimed_at) if owner_ok else None
+
+
+def _recycle_oldest() -> bool:
+    """All demo places are taken: free the one opened longest ago (at least RECYCLE_AFTER ago), so a new visitor
+    is never turned away just because earlier visitors left their shops behind."""
+    with system_session() as s:
+        oldest = (s.query(Shop.id).filter(Shop.is_demo.is_(True), Shop.demo_claimed_at.is_not(None),
+                                          Shop.demo_claimed_at < now_utc() - RECYCLE_AFTER)
+                  .order_by(Shop.demo_claimed_at).limit(1).scalar())
+    if oldest is None:
+        return False
+    log.info("Demo is full: removing the oldest opened demo shop %s to make room", oldest)
+    delete_shop(oldest)
+    return True
+
+
+def _claim() -> tuple[int, int, datetime] | None:
     with system_session() as s:
         shop = (s.query(Shop).filter(Shop.is_demo.is_(True), Shop.demo_ready_at.is_not(None),
                                      Shop.demo_claimed_at.is_(None))
                 .order_by(Shop.demo_ready_at.desc()).with_for_update(skip_locked=True).first())
         if not shop:
             return None
-        shop.demo_claimed_at = now_utc()
+        claimed_at = shop.demo_claimed_at = now_utc()
         shop_id = shop.id
         owner_id = s.query(User.id).filter(User.shop_id == shop_id, User.role == Role.OWNER).scalar()
         s.commit()
     log.info("Demo shop %s opened by a visitor", shop_id)
-    return shop_id, owner_id
+    return shop_id, owner_id, claimed_at
 
 
 # ---------------------------------------------------------------- keeping the pool filled
@@ -109,9 +164,11 @@ def maintain() -> dict:
         _build_lock.release()
 
 
-def _count(ready_unclaimed: bool = False) -> int:
+def _count(ready_unclaimed: bool = False, building: bool = False) -> int:
     with system_session() as s:
         q = s.query(Shop.id).filter(Shop.is_demo.is_(True))
+        if building:                                   # being filled right now (not stuck half-built)
+            q = q.filter(Shop.demo_ready_at.is_(None), Shop.created_at > now_utc() - BROKEN_BUILD_AGE)
         if ready_unclaimed:
             q = q.filter(Shop.demo_ready_at.is_not(None), Shop.demo_claimed_at.is_(None))
         return q.count()

@@ -45,13 +45,15 @@ def demo_on(monkeypatch, tmp_path):
         _idle()
 
 
-def _open_demo(client, seconds: float = 120) -> tuple[Api, dict]:
-    """Open the demo the way the landing page does: retry while the shop is being prepared."""
+def _open_demo(client, seconds: float = 120, resume: str | None = None, full: bool = False):
+    """Open the demo the way the landing page does: retry while the shop is being prepared.
+    Returns (api, user), or with full=True the whole sign-in response as well."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        r = client.post("/api/v1/auth/demo")
+        r = client.post("/api/v1/auth/demo", json={"resume": resume} if resume else None)
         if r.status_code == 200:
-            return Api(client, bearer(r.json()["access_token"])), r.json()["user"]
+            signed_in = Api(client, bearer(r.json()["access_token"]))
+            return (signed_in, r.json()["user"], r.json()) if full else (signed_in, r.json()["user"])
         assert r.status_code == 503 and r.json()["error"]["code"] == "DEMO_NOT_READY", r.text
         time.sleep(0.5)
     raise AssertionError("the demo shop was not ready in time")
@@ -108,6 +110,74 @@ def test_each_visitor_gets_a_private_filled_demo_shop(demo_on, client):
     mailer.outbox.clear()
     assert client.post("/api/v1/auth/forgot-password", json={"email": "demo-owner"}).status_code == 200
     assert not mailer.outbox
+    _idle()
+
+
+def test_a_device_comes_back_to_its_own_demo_shop(demo_on, client):
+    """A new tab, a closed phone browser or signing out must not use up another demo shop."""
+    from datetime import datetime
+
+    from app.core.clock import now_utc
+    from app.core.database import system_session
+    from app.models import Shop
+
+    one, user, first = _open_demo(client, full=True)
+    key = first["demo_resume"]
+    assert key and key != first["access_token"]
+    # the login lasts as long as the demo shop (24 hours), not the usual 12
+    left = datetime.fromisoformat(first["expires_at"]) - now_utc()
+    assert timedelta(hours=23, minutes=55) < left <= timedelta(hours=24)
+    assert one.get("/designs").status_code == 200
+    _idle()
+
+    again, user2, second = _open_demo(client, resume=key, full=True)
+    assert user2["shop"]["id"] == user["shop"]["id"]                       # same shop, same data
+    assert second["expires_at"] == first["expires_at"]                     # its 24 hours do not restart
+    assert again.get("/designs").json()["total"] == 3
+    with system_session() as s:
+        in_use = s.query(Shop).filter(Shop.is_demo.is_(True), Shop.demo_claimed_at.is_not(None)).count()
+    assert in_use == 1                                                    # nothing else was taken
+
+    # a come-back key is not a login, and a forged or stale one just opens a fresh shop
+    assert client.get("/api/v1/auth/me", headers=bearer(key)).status_code == 401
+    _, other = _open_demo(client, resume=key[:-4] + "abcd")
+    assert other["shop"]["id"] != user["shop"]["id"]
+    with system_session() as s:
+        s.get(Shop, user["shop"]["id"]).demo_claimed_at = now_utc() - timedelta(hours=25)
+        s.commit()
+    _, after = _open_demo(client, resume=key)
+    assert after["shop"]["id"] != user["shop"]["id"]
+    _idle()
+
+
+def test_a_full_demo_makes_room_instead_of_turning_visitors_away(demo_on, client, monkeypatch):
+    from app.core import config as config_module
+    from app.core.clock import now_utc
+    from app.core.database import system_session
+    from app.models import Shop
+
+    _, first = _open_demo(client)
+    _idle()
+    with system_session() as s:
+        total = s.query(Shop).filter(Shop.is_demo.is_(True)).count()
+    monkeypatch.setenv("DEMO_MAX_SHOPS", str(total))                      # every place is now taken
+    config_module.get_settings.cache_clear()
+    with system_session() as s:            # every shop, the pool's ready ones too, was opened 10 minutes ago
+        for shop in s.query(Shop).filter(Shop.is_demo.is_(True)):
+            shop.demo_ready_at = shop.demo_ready_at or now_utc()
+            shop.demo_claimed_at = now_utc() - timedelta(minutes=10)
+        s.commit()
+    r = client.post("/api/v1/auth/demo")
+    assert r.status_code == 503 and r.json()["error"]["code"] == "DEMO_BUSY"   # all opened just now: wait
+
+    with system_session() as s:
+        s.get(Shop, first["shop"]["id"]).demo_claimed_at = now_utc() - timedelta(hours=3)
+        s.commit()
+    _, newcomer = _open_demo(client)       # the oldest makes room, and the visitor waits while it is refilled
+    with system_session() as s:
+        assert s.get(Shop, first["shop"]["id"]) is None
+        assert s.query(Shop).filter(Shop.is_demo.is_(True)).count() == total   # exactly one shop was freed
+    assert newcomer["shop"]["id"] != first["shop"]["id"]
     _idle()
 
 

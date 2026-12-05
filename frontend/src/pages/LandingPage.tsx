@@ -105,6 +105,24 @@ function RoleCard({ icon, color, title, subtitle, onClick, delay, label, busy, h
   );
 }
 
+const DEMO_KEY = "jaa.demo";
+/** This device's demo shop: its come-back key and the shop's id (to greet a returning visitor). */
+const readDemo = (): { key: string; shop: number } | null => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEMO_KEY) || "null");
+    return saved?.key ? saved : null;
+  } catch {
+    return null;
+  }
+};
+const saveDemo = (key: string, shop: number) => {
+  try {
+    localStorage.setItem(DEMO_KEY, JSON.stringify({ key, shop }));
+  } catch {
+    /* storage unavailable: the demo still opens, just not the same shop next time */
+  }
+};
+
 export default function LandingPage() {
   const navigate = useNavigate();
   const setAuth = useAuth((s) => s.setAuth);
@@ -114,19 +132,32 @@ export default function LandingPage() {
   useEffect(() => {
     api<AuthOptions>("/auth/options").then(setOptions).catch(() => setOptions(null));
   }, []);
-  /** Every visitor gets a private demo shop; if none is ready yet, wait while it is filled (about a minute). */
+  /** Every visitor gets a private demo shop; if none is ready yet, wait while it is filled (about a minute).
+   *  The device keeps a come-back key, so a new tab, a closed browser or signing out returns to the same shop. */
   const openDemo = async () => {
     setOpening(true);
     const until = Date.now() + 3 * 60_000;
     try {
       for (;;) {
         try {
-          const res = await api<LoginResponse>("/auth/demo", { method: "POST" });
-          setAuth(res.access_token, res.expires_at, res.user, false);
-          notifications.show({
-            color: "gold", title: "Welcome to your demo shop ✨",
-            message: "It's yours for 24 hours: sell, buy, import your own Excel, ask the AI. Nobody else sees your changes.",
-          });
+          const before = readDemo();
+          const res = await api<LoginResponse>("/auth/demo", { method: "POST", body: before ? { resume: before.key } : {} });
+          if (res.demo_resume && res.user.shop) saveDemo(res.demo_resume, res.user.shop.id);
+          const returning = !!before && before.shop === res.user.shop?.id;
+          // kept on the device (not just this tab), and it lasts as long as the demo shop itself
+          setAuth(res.access_token, res.expires_at, res.user, true);
+          const hoursLeft = Math.max(1, Math.round((new Date(res.expires_at).getTime() - Date.now()) / 3_600_000));
+          notifications.show(
+            returning
+              ? {
+                  color: "gold", title: "Welcome back to your demo shop ✨",
+                  message: `Everything you did is still here. It's yours for about ${hoursLeft} more hour${hoursLeft === 1 ? "" : "s"}.`,
+                }
+              : {
+                  color: "gold", title: "Welcome to your demo shop ✨",
+                  message: "It's yours for 24 hours: sell, buy, import your own Excel, ask the AI. Nobody else sees your changes.",
+                },
+          );
           navigate("/app");
           return;
         } catch (e) {
@@ -136,7 +167,8 @@ export default function LandingPage() {
         }
       }
     } catch (e) {
-      notifications.show({ color: "red", message: errorMessage(e) });
+      // one message, however many times the button is tapped
+      notifications.show({ id: "demo-open-error", color: "red", message: errorMessage(e) });
     } finally {
       setOpening(false);
       setPreparing(false);
