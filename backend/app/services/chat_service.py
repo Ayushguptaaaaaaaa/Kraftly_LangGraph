@@ -251,7 +251,7 @@ def _ai_answer(job_id: str, role: str, question: str, history: list[str], snap: 
                 question, snap, strict=False,
                 note="The AI accountant is busy right now (free AI quota), so here are the exact numbers without its "
                      "explanation. Ask again in a minute for a full answer.")],
-            kinds=model_manager.chat_kinds(), retries=1)
+            kinds=model_manager.chat_kinds(), retries=2)
         if model == "rule-based":            # computed from the data: nothing to check
             return outs[0], model, None
         ans = vault.unmask_model(outs[0])

@@ -107,3 +107,24 @@ def test_sales_ranking_tools_rank_from_either_end(api):
     rings = health["categories"][0]
     assert rings["pieces_in_stock"] == 15 and rings["sold_30d"] == 3 and rings["sell_through_90d_pct"] == 16.7
     assert rings["never_sold_designs"] == 1 and least["items"][0]["label"] == "RG-2"
+
+
+def test_one_google_timeout_does_not_switch_the_chat_ai_off():
+    """A 504 on chat pauses it briefly and a success lifts the pause; a daily quota pause stays."""
+    from app.ai.llm import ModelManager
+
+    class GoogleTimeout(Exception):
+        code = 504
+
+    m = ModelManager()
+    assert m.report_failure("chat", GoogleTimeout("504 DEADLINE_EXCEEDED")) == "overload"
+    assert not m._available("chat")
+    m.report_success("chat")
+    assert m._available("chat")
+
+    class Daily(Exception):
+        code = 429
+
+    m.report_failure("chat", Daily("429 RESOURCE_EXHAUSTED quota per day"))
+    m.report_success("chat")
+    assert not m._available("chat")

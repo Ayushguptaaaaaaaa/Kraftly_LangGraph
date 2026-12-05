@@ -140,7 +140,8 @@ class ModelManager:
         elif cls == "quota":
             until = now + timedelta(seconds=65)
         elif cls == "overload":
-            until = now + (timedelta(seconds=60) if kind == "chat" else timedelta(minutes=10))
+            # a 503/504 is usually one slow moment on Google's side: the chat retries at once and only pauses briefly
+            until = now + (timedelta(seconds=15) if kind == "chat" else timedelta(minutes=10))
         elif cls == "auth":
             until = now + timedelta(hours=1)
         with self._lock:
@@ -151,6 +152,13 @@ class ModelManager:
         if until:
             bus.publish("global", "ai_status", self.status())
         return cls
+
+    def report_success(self, kind: str) -> None:
+        """A call worked: lift a short overload pause (daily-quota and auth pauses stay until they end)."""
+        with self._lock:
+            until = self.cooldown_until.get(kind)
+            if until and until - datetime.now(UTC) < timedelta(minutes=2):
+                self.cooldown_until[kind] = None
 
     def count(self, what: str) -> None:
         with self._lock:

@@ -102,6 +102,7 @@ def run_agent_step(
             try:
                 outputs = asyncio.run(work(model_manager.get_llm(kind), callbacks))
                 log.info("AI step %s ok with %s in %.1fs", step_keys, model_name, time.time() - t0)
+                model_manager.report_success(kind)
                 return finish(outputs, model_name)
             except Exception as e:  # noqa: BLE001
                 inner = root_cause(e)  # MCP sessions run in task groups: unwrap ExceptionGroup to the real error
@@ -112,7 +113,9 @@ def run_agent_step(
                         continue
                     break
                 cls = model_manager.report_failure(kind, inner)
-                if cls in ("quota", "quota_daily", "overload", "auth") or attempt >= retries - 1:
+                # the chat retries a 503/504 once at once (a person is waiting); reports switch model instead
+                if (cls in ("quota", "quota_daily", "auth") or (cls == "overload" and kind != "chat")
+                        or attempt >= retries - 1):
                     break
     outputs = fallback()
     return finish(outputs, "rule-based", "Automatic (AI unavailable)")
