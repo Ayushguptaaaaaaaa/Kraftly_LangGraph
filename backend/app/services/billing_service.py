@@ -9,7 +9,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.clock import now_utc
@@ -31,15 +31,19 @@ PAYMENT_MODES = ("Cash", "UPI", "Card", "Bank transfer", "Credit")
 
 
 
-def next_bill_number(db: Session, on: date) -> str:
-    """The shop's next invoice number, INV-<year>-<n>: one running series per shop.
-
-    The counter row is locked for the rest of the transaction, so two bills saved at the same moment never get
-    the same number."""
+def _bill_counter(db: Session) -> Setting:
+    """The shop's bill counter, locked for the rest of the transaction so two bills saved at the same moment
+    never get the same number."""
     row = db.query(Setting).filter(Setting.key == "bill_seq").with_for_update().first()
     if row is None:
         row = Setting(key="bill_seq", value=0)
         db.add(row)
+    return row
+
+
+def next_bill_number(db: Session, on: date) -> str:
+    """The shop's next invoice number, INV-<year>-<n>: one running series per shop."""
+    row = _bill_counter(db)
     n = int(row.value or 0)
     while True:   # skip numbers already used (bills created before the per-shop counter existed)
         n += 1
@@ -48,6 +52,26 @@ def next_bill_number(db: Session, on: date) -> str:
             break
     row.value = n
     return number
+
+
+def next_bill_numbers(db: Session, dates: list[date]) -> list[str]:
+    """Numbers for many new bills at once (the demo shop's year of sales), in the order given: the same series
+    as next_bill_number, but one counter lock and one look-up of the numbers in use instead of two queries per
+    bill. That matters on a cloud database, where each query is a network round trip (~40 ms)."""
+    row = _bill_counter(db)
+    used = set(db.scalars(select(Bill.number).where(Bill.number.is_not(None))))
+    n = int(row.value or 0)
+    numbers = []
+    for on in dates:
+        while True:
+            n += 1
+            number = f"INV-{on.year}-{n:05d}"
+            if number not in used:
+                break
+        used.add(number)
+        numbers.append(number)
+    row.value = n
+    return numbers
 
 def _q2(v) -> Decimal:
     return Decimal(str(v)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

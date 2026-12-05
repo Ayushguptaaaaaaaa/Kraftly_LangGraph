@@ -328,11 +328,13 @@ def load(db: Session, user: User, force: bool = False, use_catalogue: bool = Tru
         d, meta = candidates[2]
         d.selling_price = _round_price(float(d.cost_price) * 0.92)
 
+    # Number the bills before saving them, in date order (a stable sort keeps the order they were made within a
+    # day), so the numbers go into the batched INSERT: no query or UPDATE per bill on a remote database.
+    bills = sorted(dict.fromkeys(m.bill for m in movements if m.bill is not None), key=lambda b: b.bill_date)
+    for b, number in zip(bills, billing_service.next_bill_numbers(db, [b.bill_date for b in bills]), strict=True):
+        b.number = number
     db.add_all(movements)
     db.flush()
-    bills = sorted({m.bill for m in movements if m.bill is not None}, key=lambda b: (b.bill_date, b.id))
-    for b in bills:
-        b.number = billing_service.next_bill_number(db, b.bill_date)
     audit_service.log(db, user, "DEMO_LOAD", "shop", None, after={"designs": len(designs), "movements": len(movements)})
     ev = data_version_service.bump(db, "shop", "demo_load")
     db.commit()

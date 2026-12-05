@@ -72,6 +72,27 @@ def test_business_keys_are_unique_per_shop_not_globally(api, api_b):
     assert _bill(api, a["id"])["number"] == f"INV-{year}-00002"
 
 
+def test_batch_bill_numbers_continue_the_shops_series_and_skip_used_numbers(api, api_b, shop_b):
+    """next_bill_numbers (the demo shop's year of bills in one go) gives what next_bill_number would, one by one."""
+    from app.core.database import SessionLocal
+    from app.core.tenant import shop_scope
+    from app.models import Setting
+    from app.services import billing_service
+
+    _, a = _stock(api)
+    _bill(api, a["id"]), _bill(api, a["id"])          # INV-<year>-00001 and -00002 are taken
+    year = date.today().year
+    with shop_scope(1), SessionLocal() as db:
+        db.query(Setting).filter(Setting.key == "bill_seq").one().value = 0   # as if the counter were older
+        numbers = billing_service.next_bill_numbers(db, [date(year, 1, 5), date(year, 1, 5), date(year - 1, 12, 9)])
+        assert numbers == [f"INV-{year}-00003", f"INV-{year}-00004", f"INV-{year - 1}-00005"]
+        assert billing_service.next_bill_number(db, date(year, 2, 1)) == f"INV-{year}-00006"   # counter moved on
+        db.rollback()
+    with shop_scope(shop_b), SessionLocal() as db:   # the other shop's series is untouched
+        assert billing_service.next_bill_numbers(db, [date(year, 3, 1)]) == [f"INV-{year}-00001"]
+        db.rollback()
+
+
 def test_row_level_security_hides_other_shops_rows_from_raw_sql(api, api_b, shop_b):
     from app.core.database import SessionLocal
     from app.core.tenant import shop_scope, system_scope
