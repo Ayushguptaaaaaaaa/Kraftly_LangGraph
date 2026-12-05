@@ -7,10 +7,10 @@ import {
   Breadcrumbs,
   Button,
   Group,
+  Menu,
   Modal,
   NumberInput,
   Paper,
-  SegmentedControl,
   SimpleGrid,
   Skeleton,
   Stack,
@@ -22,21 +22,23 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
-import { useDebouncedCallback, useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { useDebouncedCallback, useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { IconCheck, IconDownload, IconInfoCircle, IconPrinter, IconRefresh, IconSend, IconTruckDelivery } from "@tabler/icons-react";
+import { IconCheck, IconDots, IconDownload, IconInfoCircle, IconPrinter, IconRefresh, IconSend, IconTrash, IconTruckDelivery } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { download, errorMessage } from "../../api/client";
 import { useCreatePlan, useDecidePlan, useDeletePlan, usePatchPlan, usePatchPlanItem, usePlan, useReceivePlan, useSubmitPlan } from "../../api/hooks";
 import type { PlanDetail, PlanItem } from "../../api/types";
+import { ChipTabs } from "../../components/ChipTabs";
 import { DemandBadge, EmptyBox, LabelCode, PhotoThumb, StatusBadge } from "../../components/ui";
 import { milestone } from "../../lib/confetti";
 import { formatINR, todayISO } from "../../lib/format";
 import { useAuth } from "../../stores";
 import { PLAN_STATUS } from "./PlansListPage";
+import { useIsPhone, useIsTablet } from "../../lib/responsive";
 
 const PRIO: Record<string, string> = { HIGH: "red", MEDIUM: "orange", LOW: "gray" };
 const STEP_INDEX = { DRAFT: 0, SUBMITTED: 1, DECIDED: 2, RECEIVED: 3 } as const;
@@ -122,7 +124,8 @@ export default function PlanDetailPage() {
   const id = Number(useParams().planId);
   const navigate = useNavigate();
   const owner = useAuth((s) => s.user?.role === "OWNER");
-  const isMobile = useMediaQuery("(max-width: 48em)");
+  const isMobile = useIsPhone();
+  const narrow = useIsTablet();          // below 1024px the 9-column table doesn't fit: one card per design
   const { data: plan, isLoading, isError } = usePlan(id);
   const patchPlan = usePatchPlan();
   const refresh = useCreatePlan();
@@ -215,9 +218,9 @@ export default function PlanDetailPage() {
         <Anchor component={Link} to="/app/purchase-plans" size="sm">Purchase Plans</Anchor>
         <Text size="sm">{plan.title}</Text>
       </Breadcrumbs>
-      <Paper className="soft-card" p="lg" radius="lg" mb="lg">
+      <Paper className="soft-card" p={{ base: "md", sm: "lg" }} radius="lg" mb="lg">
         <Group justify="space-between" wrap="wrap" gap="md" align="flex-start">
-          <Box style={{ flex: 1, minWidth: 260 }}>
+          <Box style={{ flex: 1, minWidth: isMobile ? "100%" : 260 }}>
             <Group gap="xs" mb={4}>
               <Badge color={PLAN_STATUS[plan.status].color}>{PLAN_STATUS[plan.status].label}</Badge>
               {plan.source === "AI" && <Badge variant="outline" color="gold">AI suggested ✨</Badge>}
@@ -238,7 +241,7 @@ export default function PlanDetailPage() {
               <Text size="sm" c="dimmed">Change any quantity (0 = don't buy this month). The total updates as you type.</Text>
             )}
           </Box>
-          <Stepper active={STEP_INDEX[plan.status] + (plan.status === "RECEIVED" ? 1 : 0)} size="xs" w={isMobile ? "100%" : 440} orientation={isMobile ? "vertical" : "horizontal"}>
+          <Stepper active={STEP_INDEX[plan.status] + (plan.status === "RECEIVED" ? 1 : 0)} size="xs" w={isMobile ? "100%" : 440} iconSize={isMobile ? 22 : undefined} styles={isMobile ? { stepLabel: { fontSize: 11 }, separator: { marginInline: 4 } } : undefined}>
             <Stepper.Step label="Draft" />
             <Stepper.Step label="With owner" />
             <Stepper.Step label="Approved" />
@@ -284,11 +287,11 @@ export default function PlanDetailPage() {
       )}
 
       {Object.keys(cats).length > 1 && (
-        <SegmentedControl
-          mb="sm"
+        <ChipTabs
+          label="Category"
           value={cat}
           onChange={setCat}
-          data={[
+          items={[
             { value: "ALL", label: `All · ${formatINR(total, { compact: true })}` },
             ...Object.entries(cats).map(([c, v]) => ({ value: c, label: `${c} · ${formatINR(v.total, { compact: true })}` })),
           ]}
@@ -296,6 +299,63 @@ export default function PlanDetailPage() {
       )}
 
       <Paper className="soft-card" radius="lg" style={{ overflow: "hidden" }} mb={100}>
+        {narrow ? (
+          <Stack gap={0}>
+            {rows.map((i, idx) => (
+              <Fragment key={i.id}>
+                {(idx === 0 || rows[idx - 1].design.category_name !== i.design.category_name) && (
+                  <Group justify="space-between" px="sm" py={8} bg="var(--mantine-color-gold-light)" wrap="nowrap">
+                    <Text fw={700} size="sm">{i.design.category_name}</Text>
+                    <Text size="xs" fw={600}>
+                      {cats[i.design.category_name]?.buying}/{cats[i.design.category_name]?.lines} · <span className="num">{formatINR(cats[i.design.category_name]?.total ?? 0, { compact: true })}</span>
+                    </Text>
+                  </Group>
+                )}
+                <Box px="sm" py="sm" style={{ borderTop: "1px solid var(--jaa-border)", opacity: q(i) === 0 ? 0.55 : 1 }}>
+                  <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+                      <PhotoThumb url={i.design.photo_url} size={34} />
+                      <Box style={{ minWidth: 0 }}>
+                        <Group gap={6} wrap="nowrap">
+                          <Anchor component={Link} to={`/app/designs/${i.design.id}`}><LabelCode>{i.design.label}</LabelCode></Anchor>
+                          <Badge circle size="xs" color={PRIO[i.priority]} aria-label={`${i.priority.toLowerCase()} priority`}> </Badge>
+                        </Group>
+                        <Text size="xs" c="dimmed" lineClamp={1}>{i.design.name ?? i.design.category_name}</Text>
+                      </Box>
+                    </Group>
+                    <Text fw={700} className="num" style={{ flexShrink: 0 }}>{formatINR(lineTotal(i), { compact: true })}</Text>
+                  </Group>
+                  <Group gap={6} mt={6}>
+                    <Text size="xs" fw={600} className="num">{i.current_stock} pcs</Text>
+                    <StatusBadge status={i.status} size="xs" />
+                    <DemandBadge demand={i.demand_class} size="xs" />
+                  </Group>
+                  <Group gap="sm" mt="xs" wrap="nowrap" align="flex-end">
+                    <Box>
+                      <Text size="10px" tt="uppercase" fw={600} c="dimmed">{editable ? "Your quantity" : "Quantity"}</Text>
+                      {editable ? (
+                        <QtyInput plan={plan} item={i} value={q(i)} onLocal={(n) => setLocal((m) => ({ ...m, [i.id]: n }))} />
+                      ) : q(i) === 0 || i.decision === "REJECTED" ? (
+                        <Badge color="gray" variant="light">Not bought</Badge>
+                      ) : (
+                        <Text fw={700} className="num">{i.final_qty}{done && i.decision === "APPROVED" ? ` · received ${i.received_qty}` : ""}</Text>
+                      )}
+                    </Box>
+                    <Box>
+                      <Text size="10px" tt="uppercase" fw={600} c="dimmed">AI suggests</Text>
+                      <Text size="sm" c="dimmed" className="num" lh="30px">{i.suggested_qty}</Text>
+                    </Box>
+                    <Box ml="auto" ta="right">
+                      <Text size="10px" tt="uppercase" fw={600} c="dimmed">Cost / piece</Text>
+                      <Text size="sm" className="num" lh="30px">{formatINR(i.expected_unit_cost)}</Text>
+                    </Box>
+                  </Group>
+                  {i.reason && <Text size="xs" c="dimmed" mt={6} lineClamp={2}>{i.reason}</Text>}
+                </Box>
+              </Fragment>
+            ))}
+          </Stack>
+        ) : (
         <Box style={{ overflowX: "auto" }}>
           <Table verticalSpacing="sm" highlightOnHover miw={900}>
             <Table.Thead>
@@ -370,11 +430,12 @@ export default function PlanDetailPage() {
             </Table.Tbody>
           </Table>
         </Box>
-        <Box p="lg" style={{ borderTop: "2px solid var(--mantine-color-gold-5)" }}>
+        )}
+        <Box p={{ base: "md", sm: "lg" }} style={{ borderTop: "2px solid var(--mantine-color-gold-5)" }}>
           <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
-            <Stack gap={4}>
+            <Stack gap={4} w={isMobile ? "100%" : undefined}>
               {Object.entries(cats).map(([c, v]) => (
-                <Group key={c} gap="xl" justify="space-between" miw={320}>
+                <Group key={c} gap="xl" justify="space-between" miw={isMobile ? undefined : 320}>
                   <Text size="sm" c="dimmed">{c} ({v.buying} designs)</Text>
                   <Text size="sm" className="num">{formatINR(v.total)}</Text>
                 </Group>
@@ -396,13 +457,37 @@ export default function PlanDetailPage() {
         radius={0}
         style={{ position: "fixed", left: isMobile ? 0 : "var(--app-shell-navbar-offset, 0px)", right: 0, bottom: isMobile ? 64 : 0, zIndex: 110, borderTop: "1px solid var(--jaa-border)", background: "var(--jaa-surface)" }}
       >
-        <Group justify="space-between" wrap="wrap" gap="xs" px={{ base: 0, sm: "md" }}>
+        <Group justify="space-between" wrap={isMobile ? "nowrap" : "wrap"} gap="xs" px={{ base: 0, sm: "md" }}>
           <Group gap="lg">
             <Text size="sm">Total <b className="num" style={{ fontSize: 18 }}>{formatINR(done ? plan.total_approved : total, { compact: true })}</b></Text>
             {plan.budget_limit ? (
               <Text size="sm" c={overBudget ? "red" : "teal"}>{overBudget ? "over" : "within"} budget {formatINR(plan.budget_limit, { compact: true })}</Text>
             ) : null}
           </Group>
+          {isMobile ? (
+            <Group gap="xs" wrap="nowrap">
+              <Menu position="top-end" withinPortal>
+                <Menu.Target>
+                  <ActionIcon variant="default" size="lg" aria-label="More actions"><IconDots size={16} /></ActionIcon>
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download(`/purchase-plans/${plan.id}/export`)}>Export to Excel</Menu.Item>
+                  <Menu.Item leftSection={<IconPrinter size={14} />} onClick={() => window.print()}>Print</Menu.Item>
+                  {editable && <Menu.Item leftSection={<IconRefresh size={14} />} onClick={refreshPlan}>Refresh suggestions</Menu.Item>}
+                  {plan.status === "DRAFT" && !owner && <Menu.Item leftSection={<IconSend size={14} />} onClick={() => submit.mutateAsync(plan.id).then(() => notifications.show({ color: "teal", message: "Sent to the owner for approval" })).catch(err)}>Send to owner</Menu.Item>}
+                  {(editable || (plan.status === "DECIDED" && !plan.items.some((i) => i.received_qty > 0))) && (
+                    <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={removePlan}>{done ? "Cancel plan" : "Delete plan"}</Menu.Item>
+                  )}
+                </Menu.Dropdown>
+              </Menu>
+              {owner && editable && (
+                <Button color="teal" leftSection={<IconCheck size={16} />} onClick={approve} loading={decide.isPending}>Approve</Button>
+              )}
+              {plan.status === "DECIDED" && plan.approved_count > 0 && (
+                <Button leftSection={<IconTruckDelivery size={16} />} onClick={openRecv}>Received</Button>
+              )}
+            </Group>
+          ) : (
           <Group gap="xs">
             <Tooltip label="Export to Excel"><ActionIcon variant="default" size="lg" aria-label="Export" onClick={() => download(`/purchase-plans/${plan.id}/export`)}><IconDownload size={16} /></ActionIcon></Tooltip>
             <Tooltip label="Print"><ActionIcon variant="default" size="lg" aria-label="Print" onClick={() => window.print()}><IconPrinter size={16} /></ActionIcon></Tooltip>
@@ -428,6 +513,7 @@ export default function PlanDetailPage() {
               <Button leftSection={<IconTruckDelivery size={16} />} onClick={openRecv}>Mark as received</Button>
             )}
           </Group>
+          )}
         </Group>
       </Paper>
       <ReceiveModal plan={plan} opened={recvOpen} onClose={closeRecv} />

@@ -1,7 +1,6 @@
 import { Anchor, Badge, Box, Button, Group, Paper, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconDownload, IconFileInvoice, IconPlus, IconSearch, IconTable } from "@tabler/icons-react";
-import { DataTable } from "mantine-datatable";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { download } from "../../api/client";
@@ -10,6 +9,7 @@ import { Explorer } from "../../components/Explorer";
 import { CustomDates, FilterBar, PeriodNote, useListRange } from "../../components/FilterBar";
 import { PageHeader } from "../../components/ui";
 import { formatDayWord, formatINR, formatNumber } from "../../lib/format";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 
 function BillsTab() {
   const navigate = useNavigate();
@@ -56,31 +56,29 @@ function BillsTab() {
             </Paper>
           ))}
       </SimpleGrid>
-      <Box className="soft-card" style={{ borderRadius: 12, overflow: "hidden" }}>
-        <DataTable<BillSummary>
-          minHeight={180} fetching={isFetching} records={data?.items ?? []} totalRecords={data?.total ?? 0}
-          recordsPerPage={50} page={page} onPageChange={setPage} striped highlightOnHover
-          onRowClick={({ record }) => navigate(`/app/sales/bills/${record.id}`)}
-          rowStyle={(b) => ({ cursor: "pointer", opacity: b.is_void ? 0.5 : 1 })}
-          columns={[
-            { accessor: "number", title: "Bill", render: (b) => <Group gap={6}><Anchor component={Link} to={`/app/sales/bills/${b.id}`} size="sm" fw={600}>{b.number}</Anchor>{b.is_void && <Badge size="xs" color="red" variant="light">Cancelled</Badge>}</Group> },
-            { accessor: "bill_date", title: "Date", render: (b) => formatDayWord(b.bill_date) },
-            { accessor: "customer_name", title: "Customer", render: (b) => <Box><Text size="sm">{b.customer_name}</Text><Text size="xs" c="dimmed">{b.customer_phone ?? ""}</Text></Box> },
-            { accessor: "city", title: "Place", render: (b) => <Text size="sm">{[b.city, b.country].filter(Boolean).join(", ") || "—"}</Text> },
-            { accessor: "pieces", title: "Pcs", textAlign: "right" },
-            { accessor: "payment_mode", title: "Paid by", render: (b) => b.payment_mode ?? "—" },
-            { accessor: "total", title: "Total", textAlign: "right", render: (b) => <Text size="sm" fw={700} className="num">{formatINR(b.total)}</Text> },
-            {
-              accessor: "pdf", title: "", width: 60,
-              render: (b) => (
-                <Button size="compact-xs" variant="subtle" leftSection={<IconDownload size={12} />}
-                  onClick={(e) => { e.stopPropagation(); download(`/bills/${b.id}/pdf`, undefined, `${b.number}.pdf`); }}>PDF</Button>
-              ),
-            },
-          ]}
-          noRecordsText="No bills in this period"
-        />
-      </Box>
+      <ResponsiveTable<BillSummary> framed cards={{ primary: "customer_name", aside: ["total"] }}
+        minHeight={180} fetching={isFetching} records={data?.items ?? []} totalRecords={data?.total ?? 0}
+        recordsPerPage={50} page={page} onPageChange={setPage} striped highlightOnHover
+        onRowClick={({ record }) => navigate(`/app/sales/bills/${record.id}`)}
+        rowStyle={(b) => ({ cursor: "pointer", opacity: b.is_void ? 0.5 : 1 })}
+        columns={[
+          { accessor: "number", title: "Bill", render: (b) => <Group gap={6}><Anchor component={Link} to={`/app/sales/bills/${b.id}`} size="sm" fw={600}>{b.number}</Anchor>{b.is_void && <Badge size="xs" color="red" variant="light">Cancelled</Badge>}</Group> },
+          { accessor: "bill_date", title: "Date", render: (b) => formatDayWord(b.bill_date) },
+          { accessor: "customer_name", title: "Customer", render: (b) => <Box><Text size="sm">{b.customer_name}</Text><Text size="xs" c="dimmed">{b.customer_phone ?? ""}</Text></Box> },
+          { accessor: "city", title: "Place", render: (b) => <Text size="sm">{[b.city, b.country].filter(Boolean).join(", ") || "—"}</Text> },
+          { accessor: "pieces", title: "Pcs", textAlign: "right" },
+          { accessor: "payment_mode", title: "Paid by", render: (b) => b.payment_mode ?? "—" },
+          { accessor: "total", title: "Total", textAlign: "right", render: (b) => <Text size="sm" fw={700} className="num">{formatINR(b.total)}</Text> },
+          {
+            accessor: "pdf", title: "", width: 60,
+            render: (b) => (
+              <Button size="compact-xs" variant="subtle" leftSection={<IconDownload size={12} />}
+                onClick={(e) => { e.stopPropagation(); download(`/bills/${b.id}/pdf`, undefined, `${b.number}.pdf`); }}>PDF</Button>
+            ),
+          },
+        ]}
+        noRecordsText="No bills in this period"
+      />
     </Stack>
   );
 }

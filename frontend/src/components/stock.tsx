@@ -20,7 +20,7 @@ import {
   useCombobox,
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
-import { useDebouncedValue, useHotkeys, useMediaQuery } from "@mantine/hooks";
+import { useDebouncedValue, useHotkeys } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconArrowDown, IconArrowUp, IconCheck, IconMinus, IconPlus, IconSearch } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -35,6 +35,7 @@ import { milestone } from "../lib/confetti";
 import { formatINR, todayISO } from "../lib/format";
 import { CustomerPicker, DealerPicker } from "./contacts";
 import { LabelCode, PhotoThumb, StatusBadge } from "./ui";
+import { useIsPhone } from "../lib/responsive";
 
 export interface StockTarget {
   id: number;
@@ -242,7 +243,7 @@ export function StockStepper({ target, size = "md" }: { target: StockTarget; siz
   const [flash, setFlash] = useState<"up" | "down" | null>(null);
   const rec = useRecordMovement();
   const undoToast = useUndoToast();
-  const isMobile = useMediaQuery("(max-width: 48em)");
+  const isMobile = useIsPhone();
   const btn = size === "lg" ? 40 : isMobile ? 36 : 30;
   const statusColor = STATUS_META[target.status ?? (target.current_stock === 0 ? "OUT" : "IN")].hex;
 
@@ -462,7 +463,7 @@ export function QuickEntryPanel({ initialMode = "OUT", initialDesignId, onRecord
             className="lift"
             style={{
               borderRadius: 14,
-              padding: "14px 16px",
+              padding: "12px 12px",
               border: `2px solid ${mode === m ? (m === "OUT" ? "var(--mantine-color-red-5)" : "var(--mantine-color-teal-6)") : "var(--jaa-border)"}`,
               background: mode === m ? (m === "OUT" ? "rgba(201,42,42,.07)" : "rgba(43,138,62,.08)") : "var(--jaa-surface)",
             }}
@@ -472,9 +473,9 @@ export function QuickEntryPanel({ initialMode = "OUT", initialDesignId, onRecord
               <Avatar color={m === "OUT" ? "red" : "teal"} radius="xl" variant="light">
                 {m === "OUT" ? <IconArrowDown size={20} /> : <IconArrowUp size={20} />}
               </Avatar>
-              <Box>
-                <Text fw={700}>{m === "OUT" ? "Stock OUT" : "Stock IN"}</Text>
-                <Text size="xs" c="dimmed">
+              <Box style={{ minWidth: 0 }}>
+                <Text fw={700} style={{ whiteSpace: "nowrap" }}>{m === "OUT" ? "Stock OUT" : "Stock IN"}</Text>
+                <Text size="xs" c="dimmed" lineClamp={2}>
                   {m === "OUT" ? "Sale, return to supplier…" : "New stock, customer return…"}
                 </Text>
               </Box>

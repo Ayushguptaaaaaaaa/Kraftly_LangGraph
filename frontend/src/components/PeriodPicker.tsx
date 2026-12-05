@@ -50,7 +50,7 @@ export function PeriodPicker({
           leftSection={<IconCalendar size={14} />}
           value={selected}
           maxDate={new Date()}
-          valueFormat={selected === today ? "[Today], D MMM YYYY" : "ddd, D MMM YYYY"}
+          valueFormat={stretch ? (selected === today ? "[Today]" : "D MMM YYYY") : selected === today ? "[Today], D MMM YYYY" : "ddd, D MMM YYYY"}
           onChange={(v) => {
             const d = v ? dayjs(v).format("YYYY-MM-DD") : today;
             set({ period_type: "day", anchor: d === today ? null : d });
@@ -63,6 +63,11 @@ export function PeriodPicker({
 
   const opts = (cur.period_type === "quarter" ? data?.quarters : cur.period_type === "year" ? data?.years : data?.months) ?? [];
   const selected = cur.anchor ?? opts[0]?.anchor ?? null;
+  const full = (o: (typeof opts)[number], i: number) => (i === 0 ? `${o.label} (current)` : o.label);
+  // A phone has ~110px for the box: show "Dec 2026" / "Q3 FY26-27" / "Today" there, the full names in the open list.
+  const short = (o: (typeof opts)[number]) =>
+    cur.period_type === "month" ? dayjs(o.anchor).format("MMM YYYY") : o.label.replace(/\s*\(.*\)\s*$/, "").replace(/FY20(\d\d)-(\d\d)/, "FY$1-$2");
+  const fullByAnchor = new Map(opts.map((o, i) => [o.anchor, full(o, i)]));
   return (
     <Group gap="xs" wrap="nowrap" w={stretch ? "100%" : undefined}>
       {toggle}
@@ -73,7 +78,8 @@ export function PeriodPicker({
         allowDeselect={false}
         aria-label="Choose period"
         value={selected}
-        data={opts.map((o, i) => ({ value: o.anchor, label: i === 0 ? `${o.label} (current)` : o.label }))}
+        data={opts.map((o, i) => ({ value: o.anchor, label: stretch ? short(o) : full(o, i) }))}
+        renderOption={stretch ? ({ option }) => fullByAnchor.get(option.value) ?? option.label : undefined}
         onChange={(a) => set({ period_type: cur.period_type, anchor: a && a !== opts[0]?.anchor ? a : null })}
         comboboxProps={{ withinPortal: true }}
       />

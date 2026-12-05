@@ -39,8 +39,8 @@ export function MovementTimeline({ items }: { items: Movement[] }) {
                   bullet={<I size={14} />}
                   color={m.is_void ? "gray" : meta.color}
                   title={
-                    <Group justify="space-between" wrap="nowrap">
-                      <Text size="sm" fw={600} td={m.is_void ? "line-through" : undefined}>
+                    <Group justify="space-between" wrap="nowrap" align="flex-start">
+                      <Text size="sm" fw={600} td={m.is_void ? "line-through" : undefined} style={{ minWidth: 0 }}>
                         {meta.label} · {m.direction === "IN" ? "+" : "−"}
                         {m.quantity} pcs{m.value ? ` · ${formatINR(m.value)}` : ""}
                       </Text>
@@ -50,6 +50,7 @@ export function MovementTimeline({ items }: { items: Movement[] }) {
                             size="compact-xs"
                             variant="subtle"
                             color="gray"
+                            style={{ flexShrink: 0 }}
                             leftSection={<IconArrowBackUp size={12} />}
                             onClick={() =>
                               modals.openConfirmModal({
@@ -240,9 +241,9 @@ export default function DesignDetailPage() {
               style={{ overflow: "hidden" }}
             >
               {d.photo_url ? (
-                <Image src={d.photo_url} alt={d.label} style={{ aspectRatio: "1/1", objectFit: "cover" }} />
+                <Image src={d.photo_url} alt={d.label} className="photo-full" style={{ objectFit: "cover" }} />
               ) : (
-                <Stack align="center" justify="center" style={{ aspectRatio: "1/1", pointerEvents: "none" }} gap="xs">
+                <Stack align="center" justify="center" className="photo-empty" style={{ pointerEvents: "none" }} gap="xs">
                   <ThemeIcon size={64} radius="xl" variant="light">
                     <CategoryIcon icon={d.category.icon} size={34} />
                   </ThemeIcon>

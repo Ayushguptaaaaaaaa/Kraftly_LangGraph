@@ -52,6 +52,7 @@ import { HelpButton } from "../components/HelpDrawer";
 import { LabelSearchSpotlight, SearchTrigger } from "../components/LabelSearch";
 import { PeriodPicker } from "../components/PeriodPicker";
 import { usesPeriod } from "../lib/period";
+import { useIsPhone, useIsTablet } from "../lib/responsive";
 import { CardSkeleton, LiveIndicator } from "../components/ui";
 import { milestone } from "../lib/confetti";
 import { useAuth, useUi } from "../stores";
@@ -339,7 +340,8 @@ function MobileTabBar({ onMore }: { onMore: () => void }) {
 export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isMobile = useMediaQuery("(max-width: 48em)");
+  const isMobile = useIsPhone();
+  const tablet = useIsTablet();          // 768–1023px: the side menu shows icons only, so pages keep their width
   const wide = useMediaQuery("(min-width: 75em)");
   const [search] = useSearchParams();
   const showPeriod = usesPeriod(location.pathname, search);
@@ -353,7 +355,8 @@ export function AppLayout() {
   }, [navigate]);
   useLiveEvents(onReady);
 
-  const navWidth = collapsed ? 80 : 260;
+  const iconsOnly = collapsed || (!!tablet && !isMobile);
+  const navWidth = iconsOnly ? 80 : 260;
 
   return (
     <AppShell
@@ -380,19 +383,21 @@ export function AppLayout() {
 
       <AppShell.Navbar p="md" className="no-print" style={{ background: "var(--jaa-surface)", borderRight: "1px solid var(--jaa-border)" }}>
         <AppShell.Section mb="lg">
-          <Logo collapsed={collapsed} />
+          <Logo collapsed={iconsOnly} />
         </AppShell.Section>
         <AppShell.Section grow component={ScrollArea}>
-          <NavItems collapsed={collapsed} />
+          <NavItems collapsed={iconsOnly} />
         </AppShell.Section>
         <AppShell.Section>
-          <Stack gap="xs" align={collapsed ? "center" : "stretch"}>
-            <LiveIndicator compact={collapsed} />
-            <Tooltip label={collapsed ? "Expand menu" : "Collapse menu"}>
-              <ActionIcon variant="subtle" onClick={toggleNav} aria-label="Collapse menu" style={{ alignSelf: collapsed ? "center" : "flex-end" }}>
-                {collapsed ? <IconChevronsRight size={18} /> : <IconChevronsLeft size={18} />}
-              </ActionIcon>
-            </Tooltip>
+          <Stack gap="xs" align={iconsOnly ? "center" : "stretch"}>
+            <LiveIndicator compact={iconsOnly} />
+            {!tablet && (
+              <Tooltip label={collapsed ? "Expand menu" : "Collapse menu"}>
+                <ActionIcon variant="subtle" onClick={toggleNav} aria-label="Collapse menu" style={{ alignSelf: collapsed ? "center" : "flex-end" }}>
+                  {collapsed ? <IconChevronsRight size={18} /> : <IconChevronsLeft size={18} />}
+                </ActionIcon>
+              </Tooltip>
+            )}
           </Stack>
         </AppShell.Section>
       </AppShell.Navbar>

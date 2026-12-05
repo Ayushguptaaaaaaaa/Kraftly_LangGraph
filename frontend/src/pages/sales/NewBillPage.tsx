@@ -14,6 +14,7 @@ import { DesignPicker } from "../../components/stock";
 import { LabelCode, PhotoThumb } from "../../components/ui";
 import { milestone } from "../../lib/confetti";
 import { formatINR, todayISO } from "../../lib/format";
+import { useIsPhone } from "../../lib/responsive";
 
 interface Line { d: DesignSearchHit; qty: number; price: number }
 
@@ -55,6 +56,17 @@ export default function NewBillPage() {
     });
   };
   const upd = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const phone = useIsPhone();
+  type InputLook = { label?: string; w?: number; style?: React.CSSProperties };
+  const qtyInput = (l: Line, i: number, look: InputLook) => (
+    <NumberInput size="xs" {...look} aria-label="Quantity" min={1} max={l.d.current_stock} value={l.qty} onChange={(v) => upd(i, { qty: Math.max(0, Math.floor(Number(v) || 0)) })} />
+  );
+  const priceInput = (l: Line, i: number, look: InputLook) => (
+    <NumberInput size="xs" {...look} aria-label="Price per piece" min={0} prefix="₹" thousandSeparator="," thousandsGroupStyle="lakh" value={l.price} onChange={(v) => upd(i, { price: Number(v) || 0 })} />
+  );
+  const removeButton = (i: number) => (
+    <ActionIcon variant="subtle" color="gray" aria-label="Remove" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon>
+  );
 
   const subtotal = lines.reduce((a, l) => a + l.qty * l.price, 0);
   const disc = Math.min(Math.max(discount || 0, 0), subtotal);
@@ -89,14 +101,40 @@ export default function NewBillPage() {
       </Breadcrumbs>
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 8 }}>
-          <Paper className="soft-card" p="lg" radius="lg">
+          <Paper className="soft-card" p={{ base: "md", sm: "lg" }} radius="lg">
             <Stack gap="md">
               <CustomerPicker value={customer} onChange={setCustomer} label="Customer (empty = walk-in)" />
               <Box>
                 <Text size="sm" fw={500} mb={4}>Add designs</Text>
                 <DesignPicker key={pickerKey} value={picker} onPick={add} size="md" placeholder="Type or scan a label… e.g. ER-1012" autoFocus />
               </Box>
-              {lines.length > 0 ? (
+              {lines.length > 0 && phone ? (
+                // a phone: one block per design (name on top, then qty, price and amount), no sideways scrolling
+                <Stack gap={0}>
+                  {lines.map((l, i) => (
+                    <Box key={l.d.id} py="sm" style={{ borderTop: "1px solid var(--jaa-border)" }}>
+                      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+                        <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+                          <PhotoThumb url={l.d.photo_url} size={36} />
+                          <Box style={{ minWidth: 0 }}>
+                            <LabelCode>{l.d.label}</LabelCode>
+                            <Text size="xs" c={l.qty > l.d.current_stock ? "red" : "dimmed"} lineClamp={1}>{l.d.name ?? l.d.category_name} · {l.d.current_stock} in stock</Text>
+                          </Box>
+                        </Group>
+                        {removeButton(i)}
+                      </Group>
+                      <Group gap="xs" mt="xs" wrap="nowrap" align="flex-end">
+                        {qtyInput(l, i, { label: "Qty", w: 84 })}
+                        {priceInput(l, i, { label: "Price / piece", style: { flex: 1, minWidth: 0 } })}
+                        <Box ta="right" miw={84}>
+                          <Text size="xs" c="dimmed">Amount</Text>
+                          <Text fw={700} className="num" lh="30px">{formatINR(l.qty * l.price)}</Text>
+                        </Box>
+                      </Group>
+                    </Box>
+                  ))}
+                </Stack>
+              ) : lines.length > 0 ? (
                 <Table verticalSpacing="sm">
                   <Table.Thead>
                     <Table.Tr><Table.Th>Design</Table.Th><Table.Th>Qty</Table.Th><Table.Th>Price / piece</Table.Th><Table.Th ta="right">Amount</Table.Th><Table.Th /></Table.Tr>
@@ -110,10 +148,10 @@ export default function NewBillPage() {
                             <Box><LabelCode>{l.d.label}</LabelCode><Text size="xs" c={l.qty > l.d.current_stock ? "red" : "dimmed"}>{l.d.name ?? l.d.category_name} · {l.d.current_stock} in stock</Text></Box>
                           </Group>
                         </Table.Td>
-                        <Table.Td><NumberInput size="xs" w={76} min={1} max={l.d.current_stock} value={l.qty} onChange={(v) => upd(i, { qty: Math.max(0, Math.floor(Number(v) || 0)) })} /></Table.Td>
-                        <Table.Td><NumberInput size="xs" w={130} min={0} prefix="₹" thousandSeparator="," thousandsGroupStyle="lakh" value={l.price} onChange={(v) => upd(i, { price: Number(v) || 0 })} /></Table.Td>
+                        <Table.Td>{qtyInput(l, i, { w: 76 })}</Table.Td>
+                        <Table.Td>{priceInput(l, i, { w: 130 })}</Table.Td>
                         <Table.Td ta="right"><Text fw={700} className="num">{formatINR(l.qty * l.price)}</Text></Table.Td>
-                        <Table.Td><ActionIcon variant="subtle" color="gray" aria-label="Remove" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><IconTrash size={14} /></ActionIcon></Table.Td>
+                        <Table.Td>{removeButton(i)}</Table.Td>
                       </Table.Tr>
                     ))}
                   </Table.Tbody>
@@ -125,7 +163,7 @@ export default function NewBillPage() {
           </Paper>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
-          <Paper className="soft-card" p="lg" radius="lg" style={{ position: "sticky", top: 80 }}>
+          <Paper className="soft-card" p={{ base: "md", sm: "lg" }} radius="lg" style={{ position: "sticky", top: 80 }}>
             <Stack gap="sm">
               <DateInput label="Date" value={date} onChange={(v) => setDate(v ? dayjs(v).format("YYYY-MM-DD") : todayISO())} maxDate={new Date()} valueFormat="D MMM YYYY" />
               <Box>

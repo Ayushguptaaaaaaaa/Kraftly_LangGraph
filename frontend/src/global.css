@@ -182,3 +182,28 @@ body {
   .no-print { display: none !important; }
   body { background: #fff; }
 }
+
+/* Phones: filters share the width two to a row instead of keeping their laptop widths */
+@media (max-width: 47.99em) {
+  .filter-bar .mantine-Group-root > .mantine-InputWrapper-root {
+    flex: 1 1 calc(50% - 6px);
+    width: auto !important;
+    min-width: 0;
+  }
+}
+
+/* A design's photo: square on a laptop; on a phone a shorter box so the stock and actions show without scrolling */
+.photo-full, .photo-empty { aspect-ratio: 1 / 1; }
+@media (max-width: 47.99em) {
+  .photo-full { aspect-ratio: 4 / 3; }
+  .photo-empty { aspect-ratio: auto; height: 150px; }
+}
+
+/* Phones: text boxes at 16px, so iPhone Safari doesn't zoom the page in when one is tapped */
+@media (max-width: 47.99em) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

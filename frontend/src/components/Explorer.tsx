@@ -3,7 +3,7 @@ import { BarChart } from "@mantine/charts";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconDownload, IconFilterOff, IconSearch } from "@tabler/icons-react";
 import dayjs from "dayjs";
-import { DataTable, type DataTableColumn, type DataTableSortStatus } from "mantine-datatable";
+import { type DataTableColumn, type DataTableSortStatus } from "mantine-datatable";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { download } from "../api/client";
@@ -15,6 +15,7 @@ import { METAL_LABEL, METAL_OPTIONS } from "../lib/constants";
 import { formatDayWord, formatINR, formatNumber } from "../lib/format";
 import { CustomDates, FilterBar, PeriodNote, useListRange } from "./FilterBar";
 import { ErrorState, LabelCode } from "./ui";
+import { ResponsiveTable } from "./ResponsiveTable";
 
 type Row = GroupRow | SaleRow | PurchaseRow;
 const fmt = (d: dayjs.Dayjs) => d.format("YYYY-MM-DD");
@@ -250,27 +251,26 @@ export function Explorer({ kind, initialGroup = "", fixedRange, lockGroup = fals
       )}
 
       {isError && <ErrorState onRetry={() => refetch()} />}
-      <Box className="soft-card" style={{ borderRadius: 12, overflow: "hidden" }}>
-        <DataTable<Row>
-          minHeight={180}
-          fetching={isFetching}
-          records={data?.items ?? []}
-          idAccessor={(r) => ("key" in r ? `${r.key}` : String(r.id))}
-          columns={group ? groupCols : sales ? saleCols : purchaseCols}
-          sortStatus={sort}
-          onSortStatusChange={setSort}
-          totalRecords={data?.total ?? 0}
-          recordsPerPage={pageSize}
-          page={page}
-          onPageChange={setPage}
-          striped
-          highlightOnHover
-          defaultColumnProps={{ noWrap: true }}
-          onRowClick={group && !lockGroup ? ({ record }) => drill(record as GroupRow) : undefined}
-          rowStyle={() => (group && !lockGroup ? { cursor: "pointer" } : undefined)}
-          noRecordsText={sales ? "No sales match these filters" : "No purchases match these filters"}
-        />
-      </Box>
+      <ResponsiveTable<Row> framed
+        minHeight={180}
+        fetching={isFetching}
+        records={data?.items ?? []}
+        idAccessor={(r) => ("key" in r ? `${r.key}` : String(r.id))}
+        columns={group ? groupCols : sales ? saleCols : purchaseCols}
+        cards={group ? { aside: ["value"] } : { primary: "design", aside: [sales ? "revenue" : "amount"], hide: ["state", "country", "metal", "dealer_city"], optional: ["city"] }}
+        sortStatus={sort}
+        onSortStatusChange={setSort}
+        totalRecords={data?.total ?? 0}
+        recordsPerPage={pageSize}
+        page={page}
+        onPageChange={setPage}
+        striped
+        highlightOnHover
+        defaultColumnProps={{ noWrap: true }}
+        onRowClick={group && !lockGroup ? ({ record }) => drill(record as GroupRow) : undefined}
+        rowStyle={() => (group && !lockGroup ? { cursor: "pointer" } : undefined)}
+        noRecordsText={sales ? "No sales match these filters" : "No purchases match these filters"}
+      />
       {group && !lockGroup && <Text size="xs" c="dimmed">Tip: click a row to see what's inside it.</Text>}
     </Stack>
   );

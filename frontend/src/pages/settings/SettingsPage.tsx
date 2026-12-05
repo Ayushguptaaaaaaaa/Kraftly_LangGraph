@@ -1,4 +1,4 @@
-import { Alert, Badge, Box, Button, Grid, Group, NumberInput, Paper, SegmentedControl, Slider, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import { Alert, Badge, Box, Button, Grid, Group, NumberInput, Paper, SegmentedControl, SimpleGrid, Slider, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconBuildingStore, IconDatabase, IconRobot, IconSettings } from "@tabler/icons-react";
@@ -11,12 +11,14 @@ import { PageHeader, SectionCard } from "../../components/ui";
 import { celebrate } from "../../lib/confetti";
 import { useAuth } from "../../stores";
 import { AccountCard, PlanSummaryCard, TeamCard } from "./AccountCards";
+import { useIsPhone } from "../../lib/responsive";
 
 function Dot({ ok, warn }: { ok: boolean; warn?: boolean }) {
   return <Box w={10} h={10} style={{ borderRadius: "50%", background: ok ? "#2f9e44" : warn ? "#f08c00" : "#e03131" }} />;
 }
 
 export default function SettingsPage() {
+  const phone = useIsPhone();
   const navigate = useNavigate();
   const owner = useAuth((s) => s.user?.role === "OWNER");
   const { data } = useSettings();
@@ -50,11 +52,11 @@ export default function SettingsPage() {
                   <TextInput label="Shop name" value={form.shop_name} onChange={(e) => set("shop_name", e.currentTarget.value)} maxLength={80} />
                   <TextInput label="Owner name" value={form.owner_name} onChange={(e) => set("owner_name", e.currentTarget.value)} maxLength={80} />
                   <TextInput label="Address (on bills)" value={form.shop_address ?? ""} onChange={(e) => set("shop_address", e.currentTarget.value)} maxLength={200} />
-                  <Group grow>
+                  <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
                     <TextInput label="Phone (on bills)" value={form.shop_phone ?? ""} onChange={(e) => set("shop_phone", e.currentTarget.value)} maxLength={30} />
                     <TextInput label="GSTIN" value={form.shop_gstin ?? ""} onChange={(e) => set("shop_gstin", e.currentTarget.value.toUpperCase())} maxLength={20} />
                     <NumberInput label="GST on bills" suffix="%" min={0} max={28} decimalScale={2} value={form.gst_pct ?? 3} onChange={(v) => set("gst_pct", Number(v) || 0)} />
-                  </Group>
+                  </SimpleGrid>
                 </Stack>
               </SectionCard>
               <SectionCard title="Business rules" icon={<IconSettings size={18} />}>
@@ -77,13 +79,13 @@ export default function SettingsPage() {
                   <NumberInput
                     label="Never restock above"
                     description="× the most stock a design has ever held (keeps orders in line with your shop's size)"
-                    suffix="×" min={1} max={5} step={0.5} decimalScale={1} w={260}
+                    suffix="×" min={1} max={5} step={0.5} decimalScale={1} maw={260}
                     value={form.max_stock_multiple} onChange={(v) => set("max_stock_multiple", Number(v) || 1.5)}
                   />
-                  <NumberInput label="Reorder should cover" description="Months of sales the purchase plan should cover" suffix=" months" min={0.5} max={6} step={0.5} decimalScale={1} value={form.reorder_cover_months} onChange={(v) => set("reorder_cover_months", Number(v) || 1.5)} w={260} />
+                  <NumberInput label="Reorder should cover" description="Months of sales the purchase plan should cover" suffix=" months" min={0.5} max={6} step={0.5} decimalScale={1} value={form.reorder_cover_months} onChange={(v) => set("reorder_cover_months", Number(v) || 1.5)} maw={260} />
                   <Box>
                     <Text size="sm" fw={500} mb={4}>Quarters</Text>
-                    <SegmentedControl value={form.quarter_system} onChange={(v) => set("quarter_system", v as Settings["quarter_system"])} data={[{ value: "FINANCIAL", label: "Financial year (Apr–Mar)" }, { value: "CALENDAR", label: "Calendar (Jan–Dec)" }]} />
+                    <SegmentedControl fullWidth orientation={phone ? "vertical" : "horizontal"} value={form.quarter_system} onChange={(v) => set("quarter_system", v as Settings["quarter_system"])} data={[{ value: "FINANCIAL", label: "Financial year (Apr–Mar)" }, { value: "CALENDAR", label: "Calendar (Jan–Dec)" }]} />
                   </Box>
                 </Stack>
               </SectionCard>

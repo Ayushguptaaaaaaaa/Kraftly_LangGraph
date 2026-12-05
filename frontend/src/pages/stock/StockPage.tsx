@@ -2,7 +2,7 @@ import { Anchor, Badge, Box, Button, Grid, Group, Paper, SegmentedControl, Selec
 import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconArrowBackUp, IconDownload, IconHistory, IconListDetails, IconPlusMinus, IconSearch } from "@tabler/icons-react";
-import { DataTable, type DataTableSortStatus } from "mantine-datatable";
+import { type DataTableSortStatus } from "mantine-datatable";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { download, errorMessage } from "../../api/client";
@@ -16,6 +16,7 @@ import { useFacets } from "../../api/sales";
 import { ErrorState, LabelCode, Money, PageHeader, PhotoThumb, SectionCard, StatusBadge } from "../../components/ui";
 import { MOVEMENT_META } from "../../lib/constants";
 import { formatDayWord, formatINR, formatNumber, formatRelative } from "../../lib/format";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 
 function UndoButton({ m }: { m: Movement }) {
   const voidMv = useVoidMovement();
@@ -163,60 +164,58 @@ function HistoryTab() {
             }),
         ]}
       >
-      <Box className="soft-card" style={{ borderRadius: 12, overflow: "hidden" }}>
-        <DataTable<Movement>
-          minHeight={200}
-          fetching={isLoading}
-          records={data?.items ?? []}
-          totalRecords={data?.total ?? 0}
-          recordsPerPage={25}
-          page={page}
-          onPageChange={setPage}
-          rowStyle={(m) => (m.is_void ? { opacity: 0.5 } : undefined)}
-          sortStatus={hSort}
-          onSortStatusChange={setHSort}
-          columns={[
-            { accessor: "occurred_on", title: "Date", sortable: true, render: (m) => <Text size="sm">{formatDayWord(m.occurred_on)}</Text> },
-            {
-              accessor: "type", title: "Type", sortable: true, width: 130,
-              render: (m) => {
-                const meta = MOVEMENT_META[m.type];
-                return <Badge color={meta.color} variant="light" tt="none" style={{ flexShrink: 0, overflow: "visible" }} styles={{ label: { overflow: "visible" } }} leftSection={<meta.icon size={12} />}>{meta.short}</Badge>;
-              },
+      <ResponsiveTable<Movement> framed cards={{ primary: "design", aside: ["type"], optional: ["note"] }}
+        minHeight={200}
+        fetching={isLoading}
+        records={data?.items ?? []}
+        totalRecords={data?.total ?? 0}
+        recordsPerPage={25}
+        page={page}
+        onPageChange={setPage}
+        rowStyle={(m) => (m.is_void ? { opacity: 0.5 } : undefined)}
+        sortStatus={hSort}
+        onSortStatusChange={setHSort}
+        columns={[
+          { accessor: "occurred_on", title: "Date", sortable: true, render: (m) => <Text size="sm">{formatDayWord(m.occurred_on)}</Text> },
+          {
+            accessor: "type", title: "Type", sortable: true, width: 130,
+            render: (m) => {
+              const meta = MOVEMENT_META[m.type];
+              return <Badge color={meta.color} variant="light" tt="none" style={{ flexShrink: 0, overflow: "visible" }} styles={{ label: { overflow: "visible" } }} leftSection={<meta.icon size={12} />}>{meta.short}</Badge>;
             },
-            {
-              accessor: "design", title: "Design", sortable: true,
-              render: (m) => (
-                <Group gap="xs" wrap="nowrap">
-                  <PhotoThumb url={m.design.photo_url} size={28} />
-                  <Box>
-                    <LabelCode>{m.design.label}</LabelCode>
-                    <Text size="xs" c="dimmed" truncate maw={160}>{m.design.name}</Text>
-                  </Box>
-                </Group>
-              ),
-            },
-            {
-              accessor: "quantity", title: "Qty", textAlign: "right", sortable: true,
-              render: (m) => <Text fw={700} c={m.direction === "IN" ? "teal.7" : "red.7"} className="num" td={m.is_void ? "line-through" : undefined}>{m.direction === "IN" ? "+" : "−"}{m.quantity}</Text>,
-            },
-            { accessor: "value", title: "Value", textAlign: "right", sortable: true, render: (m) => (m.value ? <Money value={m.value} /> : "—") },
-            {
-              accessor: "party", title: "From / to", sortable: true,
-              render: (m) => (m.bill ? (
+          },
+          {
+            accessor: "design", title: "Design", sortable: true,
+            render: (m) => (
+              <Group gap="xs" wrap="nowrap">
+                <PhotoThumb url={m.design.photo_url} size={28} />
                 <Box>
-                  <Text size="sm">{m.bill.customer_name}</Text>
-                  <Anchor component={Link} to={`/app/sales/bills/${m.bill.id}`} size="xs" onClick={(e) => e.stopPropagation()}>{m.bill.number}</Anchor>
+                  <LabelCode>{m.design.label}</LabelCode>
+                  <Text size="xs" c="dimmed" truncate maw={160}>{m.design.name}</Text>
                 </Box>
-              ) : m.dealer ? <Text size="sm">{m.dealer.name}</Text> : <Text size="sm" c="dimmed">—</Text>),
-            },
-            { accessor: "created_by", title: "By", render: (m) => <Text size="sm">{m.created_by?.display_name ?? "System"}</Text> },
-            { accessor: "note", title: "Note", render: (m) => <Text size="xs" c="dimmed" truncate maw={160}>{m.note ?? ""}</Text> },
-            { accessor: "actions", title: "", render: (m) => <UndoButton m={m} /> },
-          ]}
-          noRecordsText="No entries"
-        />
-      </Box>
+              </Group>
+            ),
+          },
+          {
+            accessor: "quantity", title: "Qty", textAlign: "right", sortable: true,
+            render: (m) => <Text fw={700} c={m.direction === "IN" ? "teal.7" : "red.7"} className="num" td={m.is_void ? "line-through" : undefined}>{m.direction === "IN" ? "+" : "−"}{m.quantity}</Text>,
+          },
+          { accessor: "value", title: "Value", textAlign: "right", sortable: true, render: (m) => (m.value ? <Money value={m.value} /> : "—") },
+          {
+            accessor: "party", title: "From / to", sortable: true,
+            render: (m) => (m.bill ? (
+              <Box>
+                <Text size="sm">{m.bill.customer_name}</Text>
+                <Anchor component={Link} to={`/app/sales/bills/${m.bill.id}`} size="xs" onClick={(e) => e.stopPropagation()}>{m.bill.number}</Anchor>
+              </Box>
+            ) : m.dealer ? <Text size="sm">{m.dealer.name}</Text> : <Text size="sm" c="dimmed">—</Text>),
+          },
+          { accessor: "created_by", title: "By", render: (m) => <Text size="sm">{m.created_by?.display_name ?? "System"}</Text> },
+          { accessor: "note", title: "Note", render: (m) => <Text size="xs" c="dimmed" truncate maw={160}>{m.note ?? ""}</Text> },
+          { accessor: "actions", title: "", render: (m) => <UndoButton m={m} /> },
+        ]}
+        noRecordsText="No entries"
+      />
       </GroupRail>
     </Stack>
   );
@@ -315,57 +314,55 @@ function PeriodTab() {
       </Group>
       )}
       {view === "designs" && (
-      <Box className="soft-card" style={{ borderRadius: 12, overflow: "hidden" }}>
-        <DataTable<PeriodRow>
-          sortStatus={sort}
-          onSortStatusChange={setSort}
-          minHeight={200}
-          fetching={isLoading}
-          records={data?.rows.items ?? []}
-          idAccessor={(r) => r.design.id}
-          totalRecords={data?.rows.total ?? 0}
-          recordsPerPage={50}
-          page={page}
-          onPageChange={setPage}
-          striped
-          columns={[
-            {
-              accessor: "design.label", title: "Label", sortable: true,
-              render: (r) => (
-                <Box>
-                  <LabelCode>{r.design.label}</LabelCode>
-                  <Text size="xs" c="dimmed" truncate maw={160}>{r.design.name}</Text>
-                </Box>
-              ),
-            },
-            { accessor: "design.category_name", title: "Category", sortable: true },
-            { accessor: "opening", title: "Opening", textAlign: "right", sortable: true, render: (r) => <N v={r.opening + r.opening_added} /> },
-            { accessor: "received", title: "Received", textAlign: "right", sortable: true, render: (r) => <N v={r.received} /> },
-            { accessor: "sold", title: "Sold", textAlign: "right", sortable: true, render: (r) => <N v={r.sold} /> },
-            { accessor: "closing", title: "Closing", textAlign: "right", sortable: true, render: (r) => <Text fw={800} className="num">{r.closing}</Text> },
-            { accessor: "net_revenue", title: "Net revenue", textAlign: "right", sortable: true, render: (r) => <Text size="sm" className="num" c={r.net_revenue ? undefined : "dimmed"}>{r.net_revenue ? formatINR(r.net_revenue, { compact: true }) : "—"}</Text> },
-            {
-              accessor: "net_profit", title: "Net profit", textAlign: "right", sortable: true,
-              render: (r) => (r.net_revenue || r.net_profit ? (
-                <Tooltip label={r.margin_pct === null ? "" : `Margin ${r.margin_pct}%`} disabled={r.margin_pct === null}>
-                  <Text size="sm" fw={700} className="num" c={r.net_profit < 0 ? "red.7" : "teal.8"}>{formatINR(r.net_profit, { compact: true })}</Text>
-                </Tooltip>
-              ) : <Text size="sm" c="dimmed">—</Text>),
-            },
-            { accessor: "dealer", title: "Dealer", sortable: true, render: (r) => <Text size="sm" truncate maw={150}>{r.dealer ?? "—"}</Text> },
-            {
-              accessor: "top_customer", title: "Sold to", sortable: true,
-              render: (r) => (r.customers ? (
-                <Tooltip label={`${r.customers} customer${r.customers > 1 ? "s" : ""} this period`}>
-                  <Text size="sm" truncate maw={150}>{r.top_customer}{r.customers > 1 ? ` +${r.customers - 1}` : ""}</Text>
-                </Tooltip>
-              ) : <Text size="sm" c="dimmed">—</Text>),
-            },
-            { accessor: "status_now", title: "Status now", sortable: true, render: (r) => <StatusBadge status={r.status_now} size="xs" /> },
-          ]}
-          noRecordsText="No designs"
-        />
-      </Box>
+      <ResponsiveTable<PeriodRow> framed cards={{ aside: ["status_now"], sort: false }}
+        sortStatus={sort}
+        onSortStatusChange={setSort}
+        minHeight={200}
+        fetching={isLoading}
+        records={data?.rows.items ?? []}
+        idAccessor={(r) => r.design.id}
+        totalRecords={data?.rows.total ?? 0}
+        recordsPerPage={50}
+        page={page}
+        onPageChange={setPage}
+        striped
+        columns={[
+          {
+            accessor: "design.label", title: "Label", sortable: true,
+            render: (r) => (
+              <Box>
+                <LabelCode>{r.design.label}</LabelCode>
+                <Text size="xs" c="dimmed" truncate maw={160}>{r.design.name}</Text>
+              </Box>
+            ),
+          },
+          { accessor: "design.category_name", title: "Category", sortable: true },
+          { accessor: "opening", title: "Opening", textAlign: "right", sortable: true, render: (r) => <N v={r.opening + r.opening_added} /> },
+          { accessor: "received", title: "Received", textAlign: "right", sortable: true, render: (r) => <N v={r.received} /> },
+          { accessor: "sold", title: "Sold", textAlign: "right", sortable: true, render: (r) => <N v={r.sold} /> },
+          { accessor: "closing", title: "Closing", textAlign: "right", sortable: true, render: (r) => <Text fw={800} className="num">{r.closing}</Text> },
+          { accessor: "net_revenue", title: "Net revenue", textAlign: "right", sortable: true, render: (r) => <Text size="sm" className="num" c={r.net_revenue ? undefined : "dimmed"}>{r.net_revenue ? formatINR(r.net_revenue, { compact: true }) : "—"}</Text> },
+          {
+            accessor: "net_profit", title: "Net profit", textAlign: "right", sortable: true,
+            render: (r) => (r.net_revenue || r.net_profit ? (
+              <Tooltip label={r.margin_pct === null ? "" : `Margin ${r.margin_pct}%`} disabled={r.margin_pct === null}>
+                <Text size="sm" fw={700} className="num" c={r.net_profit < 0 ? "red.7" : "teal.8"}>{formatINR(r.net_profit, { compact: true })}</Text>
+              </Tooltip>
+            ) : <Text size="sm" c="dimmed">—</Text>),
+          },
+          { accessor: "dealer", title: "Dealer", sortable: true, render: (r) => <Text size="sm" truncate maw={150}>{r.dealer ?? "—"}</Text> },
+          {
+            accessor: "top_customer", title: "Sold to", sortable: true,
+            render: (r) => (r.customers ? (
+              <Tooltip label={`${r.customers} customer${r.customers > 1 ? "s" : ""} this period`}>
+                <Text size="sm" truncate maw={150}>{r.top_customer}{r.customers > 1 ? ` +${r.customers - 1}` : ""}</Text>
+              </Tooltip>
+            ) : <Text size="sm" c="dimmed">—</Text>),
+          },
+          { accessor: "status_now", title: "Status now", sortable: true, render: (r) => <StatusBadge status={r.status_now} size="xs" /> },
+        ]}
+        noRecordsText="No designs"
+      />
       )}
     </Stack>
   );

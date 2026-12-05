@@ -5,7 +5,7 @@ import {
 import {
   IconArrowLeft, IconBrandPaypal, IconBuildingBank, IconCreditCard, IconLock, IconMail, IconQrcode, IconShieldCheck,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   useCheckoutMethods, usePayCheckout, useStartCheckout, type CheckoutMethodCode, type CheckoutOrder,
 } from "../../api/billing";
@@ -13,6 +13,7 @@ import { ApiError, errorMessage } from "../../api/client";
 import type { BillingPeriod, Plan } from "../../api/types";
 import { cardBrand, digits, expiryOk, formatCardNumber, formatExpiry, luhnOk, UPI_ID_RE } from "../../lib/cards";
 import { formatINR } from "../../lib/format";
+import { PHONE_QUERY } from "../../lib/responsive";
 
 const ICONS: Record<CheckoutMethodCode, typeof IconQrcode> = {
   upi: IconQrcode, card: IconCreditCard, netbanking: IconBuildingBank, razorpay: IconShieldCheck, paypal: IconBrandPaypal,
@@ -31,6 +32,10 @@ export function CheckoutPanel({ plan, period, onClose }: { plan: Plan; period: B
   const [method, setMethod] = useState<CheckoutMethodCode>("upi");
   const [order, setOrder] = useState<CheckoutOrder | null>(null);
   const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {  // on a phone the checkout opens below the plans: bring it into view
+    if (window.matchMedia(PHONE_QUERY).matches) box.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
   const price = period === "YEARLY" ? plan.price_yearly : plan.price_monthly;
   const emailError = email && !EMAIL_RE.test(email.trim()) ? "Enter a valid email" : null;
 
@@ -40,7 +45,7 @@ export function CheckoutPanel({ plan, period, onClose }: { plan: Plan; period: B
       .catch((e) => setOutcome({ ok: false, message: errorMessage(e) }));
 
   return (
-    <Paper p="lg" radius="lg" className="gold-border">
+    <Paper ref={box} p={{ base: "md", sm: "lg" }} radius="lg" className="gold-border" style={{ scrollMarginTop: 76 }}>
       <Group justify="space-between" mb="md" wrap="nowrap">
         <Box>
           <Text fw={700} className="serif" fz="lg">Checkout · {plan.name}</Text>

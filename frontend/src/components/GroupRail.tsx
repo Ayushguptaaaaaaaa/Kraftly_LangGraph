@@ -1,20 +1,14 @@
-import { Badge, Box, Group, NavLink, ScrollArea, Select, Text } from "@mantine/core";
+import { Badge, Box, Group, NavLink, ScrollArea, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import type { ReactNode } from "react";
 import { formatNumber } from "../lib/format";
+import { ChipTabs, type ChipItem } from "./ChipTabs";
 
-export interface RailItem {
-  value: string;
-  label: string;
-  count?: number;
-  /** a small warning count, e.g. sold out */
-  alert?: number;
-  icon?: ReactNode;
-}
+export type RailItem = ChipItem;
 
 /**
  * A list of groups with counts on the left and the list on the right (Invock-style "item groups"): one click shows
- * a group, the counts say where things are. On a phone it becomes a dropdown above the list.
+ * a group, the counts say where things are. On a phone or tablet it becomes a row of chips above the list.
  */
 export function GroupRail({ items, value, onChange, title, children, width = 230 }: {
   items: RailItem[]; value: string; onChange: (v: string) => void; title: string; children: ReactNode; width?: number;
@@ -23,15 +17,7 @@ export function GroupRail({ items, value, onChange, title, children, width = 230
   if (narrow) {
     return (
       <Box>
-        <Select
-          mb="sm"
-          aria-label={title}
-          value={value}
-          allowDeselect={false}
-          onChange={(v) => v && onChange(v)}
-          data={items.map((i) => ({ value: i.value, label: i.count === undefined ? i.label : `${i.label} (${formatNumber(i.count)})` }))}
-          comboboxProps={{ withinPortal: true }}
-        />
+        <ChipTabs items={items} value={value} onChange={onChange} label={title} />
         {children}
       </Box>
     );

@@ -7,7 +7,6 @@ import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { IconBuildingStore, IconCreditCard, IconListDetails, IconSearch } from "@tabler/icons-react";
 import dayjs from "dayjs";
-import { DataTable } from "mantine-datatable";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
 import { usePlatformShops, useSetShopActive } from "../../api/accounts";
@@ -17,6 +16,7 @@ import type { Plan, PlatformPayment, PlatformShop } from "../../api/types";
 import { PageHeader } from "../../components/ui";
 import { formatDate, formatINR, formatNumber, formatRelative } from "../../lib/format";
 import { useAuth } from "../../stores";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 
 // Modals render outside the data provider, so the forms get their action from the page that opens them.
 type Send<T> = (values: T) => Promise<unknown>;
@@ -128,7 +128,7 @@ function ShopsTab() {
       <Paper className="soft-card" p="md" radius="lg">
         <TextInput leftSection={<IconSearch size={16} />} placeholder="Search name, GSTIN, city or email" value={q}
           onChange={(e) => setQ(e.currentTarget.value)} mb="md" maw={420} />
-        <DataTable<PlatformShop>
+        <ResponsiveTable<PlatformShop>
           minHeight={180} fetching={isFetching} records={data?.items ?? []} striped highlightOnHover
           noRecordsText="No shops yet"
           columns={[
@@ -236,7 +236,7 @@ function PaymentsTab() {
   return (
     <Paper className="soft-card" p="md" radius="lg">
       <Text size="sm" c="dimmed" mb="md">Check each reference against your bank statement before approving. Payments waiting for a check come first.</Text>
-      <DataTable<PlatformPayment>
+      <ResponsiveTable<PlatformPayment>
         minHeight={180} fetching={isFetching} records={data ?? []} striped noRecordsText="No payments yet"
         columns={[
           { accessor: "created_at", title: "Sent", render: (p) => formatRelative(p.created_at) },
@@ -321,7 +321,7 @@ function PlansTab() {
   };
   return (
     <Paper className="soft-card" p="md" radius="lg">
-      <DataTable<Plan>
+      <ResponsiveTable<Plan>
         minHeight={140} fetching={isFetching} records={data ?? []} noRecordsText="No plans"
         columns={[
           { accessor: "name", title: "Plan", render: (p) => (

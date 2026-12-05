@@ -9,7 +9,6 @@ import { useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { IconBuildingBank, IconCheck, IconCopy, IconCreditCard, IconDownload, IconQrcode, IconReceipt } from "@tabler/icons-react";
 import dayjs from "dayjs";
-import { DataTable } from "mantine-datatable";
 import { useState } from "react";
 import { STATUS_LABEL, useBilling, usePayInfo, useSubmitPayment } from "../../api/billing";
 import { ApiError, download, errorMessage } from "../../api/client";
@@ -18,6 +17,7 @@ import { CardSkeleton, ErrorState, PageHeader, SectionCard } from "../../compone
 import { formatDate, formatINR } from "../../lib/format";
 import { useAuth } from "../../stores";
 import { CheckoutPanel } from "./CheckoutPanel";
+import { ResponsiveTable } from "../../components/ResponsiveTable";
 
 function statusLine(b: BillingOverview): string {
   const days = b.days_left ?? 0;
@@ -203,7 +203,7 @@ function PaymentHistory({ payments, owner }: { payments: Payment[]; owner: boole
   };
   return (
     <SectionCard title="Payments" icon={<IconReceipt size={18} />}>
-      <DataTable<Payment>
+      <ResponsiveTable<Payment> cards={{ primary: "plan", aside: ["status"] }}
         minHeight={payments.length ? undefined : 140} records={payments} noRecordsText="No payments yet"
         columns={[
           { accessor: "created_at", title: "Sent", render: (p) => formatDate(p.created_at) },

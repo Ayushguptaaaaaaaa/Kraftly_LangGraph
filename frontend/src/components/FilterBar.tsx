@@ -23,7 +23,7 @@ export function FilterBar({
   const [open, setOpen] = useState(moreActive > 0);
   const shown = open || moreActive > 0;
   return (
-    <Box>
+    <Box className="filter-bar">
       <Group gap="xs" wrap="wrap" justify="space-between">
         <Group gap="xs" wrap="wrap">
           {main}

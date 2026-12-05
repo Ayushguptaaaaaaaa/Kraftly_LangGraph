@@ -26,7 +26,6 @@ import {
 } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { Dropzone } from "@mantine/dropzone";
-import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconCheck, IconDownload, IconFileSpreadsheet, IconPlus, IconTrash, IconUpload } from "@tabler/icons-react";
 import dayjs from "dayjs";
@@ -49,6 +48,7 @@ import { CategoryIcon, CATEGORY_ICON } from "../../components/ui";
 import { milestone } from "../../lib/confetti";
 import { METAL_OPTIONS, PURITY_OPTIONS } from "../../lib/constants";
 import { formatINR, formatNumber, todayISO } from "../../lib/format";
+import { useIsPhone } from "../../lib/responsive";
 
 // ---------------------------------------------------------------------------------------------
 // Add / edit category
@@ -229,7 +229,7 @@ function emptyRow(label: string, d: Partial<Row>): Row {
 export function AddDesignsWizard({ opened, onClose, categoryId, defaultSubId }: {
   opened: boolean; onClose: () => void; categoryId: number; defaultSubId?: number | null;
 }) {
-  const isMobile = useMediaQuery("(max-width: 48em)");
+  const isMobile = useIsPhone();
   const { data: cat } = useCategory(opened ? categoryId : undefined);
   const createSub = useCreateSubcategory();
   const bulk = useBulkCreateDesigns();
