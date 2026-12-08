@@ -102,6 +102,23 @@ export async function download(path: string, query?: Query, fallbackName = "expo
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** The server is asleep or still starting (it scales to zero when idle): the request never reached the app. */
+export const isWakingUp = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].includes(e.status);
+
+/** Run `call`, retrying while the server wakes up (a cold start takes up to about a minute). */
+export async function whileWakingUp<T>(call: () => Promise<T>, onWaiting?: () => void, maxMs = 90_000): Promise<T> {
+  const until = Date.now() + maxMs;
+  for (;;) {
+    try {
+      return await call();
+    } catch (e) {
+      if (!isWakingUp(e) || Date.now() > until) throw e;
+      onWaiting?.();
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return e.message;

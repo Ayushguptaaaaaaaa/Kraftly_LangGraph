@@ -4,7 +4,7 @@ import { IconBrain, IconChartLine, IconChevronRight, IconCrown, IconMessageChatb
 import { motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, ApiError, errorMessage } from "../api/client";
+import { api, ApiError, errorMessage, whileWakingUp } from "../api/client";
 import type { AuthOptions, LoginResponse } from "../api/types";
 import { useAuth } from "../stores";
 
@@ -115,6 +115,15 @@ const readDemo = (): { key: string; shop: number } | null => {
     return null;
   }
 };
+const OPTIONS_KEY = "jaa.options";
+/** What this server offered last time, so the right buttons show at once, even while a sleeping server wakes up. */
+const readOptions = (): AuthOptions | null => {
+  try {
+    return JSON.parse(localStorage.getItem(OPTIONS_KEY) || "null");
+  } catch {
+    return null;
+  }
+};
 const saveDemo = (key: string, shop: number) => {
   try {
     localStorage.setItem(DEMO_KEY, JSON.stringify({ key, shop }));
@@ -126,11 +135,21 @@ const saveDemo = (key: string, shop: number) => {
 export default function LandingPage() {
   const navigate = useNavigate();
   const setAuth = useAuth((s) => s.setAuth);
-  const [options, setOptions] = useState<AuthOptions | null>(null);
+  const [options, setOptions] = useState<AuthOptions | null>(readOptions);
   const [opening, setOpening] = useState(false);
   const [preparing, setPreparing] = useState(false);
   useEffect(() => {
-    api<AuthOptions>("/auth/options").then(setOptions).catch(() => setOptions(null));
+    // the server sleeps when idle: keep asking while it wakes up instead of hiding the demo
+    whileWakingUp(() => api<AuthOptions>("/auth/options"), undefined, 120_000)
+      .then((o) => {
+        setOptions(o);
+        try {
+          localStorage.setItem(OPTIONS_KEY, JSON.stringify(o));
+        } catch {
+          /* storage unavailable */
+        }
+      })
+      .catch(() => {});
   }, []);
   /** Every visitor gets a private demo shop; if none is ready yet, wait while it is filled (about a minute).
    *  The device keeps a come-back key, so a new tab, a closed browser or signing out returns to the same shop. */
@@ -141,7 +160,10 @@ export default function LandingPage() {
       for (;;) {
         try {
           const before = readDemo();
-          const res = await api<LoginResponse>("/auth/demo", { method: "POST", body: before ? { resume: before.key } : {} });
+          const res = await whileWakingUp(
+            () => api<LoginResponse>("/auth/demo", { method: "POST", body: before ? { resume: before.key } : {} }),
+            () => setPreparing(true),
+          );
           if (res.demo_resume && res.user.shop) saveDemo(res.demo_resume, res.user.shop.id);
           const returning = !!before && before.shop === res.user.shop?.id;
           // kept on the device (not just this tab), and it lasts as long as the demo shop itself
@@ -174,7 +196,8 @@ export default function LandingPage() {
       setPreparing(false);
     }
   };
-  const demo = !!options?.demo_enabled;
+  // until the server answers, show the demo: it is what a first-time visitor from a shared link came for
+  const demo = options ? options.demo_enabled : true;
   return (
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing={0} mih="100vh">
       <BrandPanel />

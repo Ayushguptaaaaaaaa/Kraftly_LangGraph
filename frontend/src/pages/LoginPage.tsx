@@ -5,7 +5,7 @@ import { IconArrowLeft, IconCrown, IconInfoCircle, IconShield } from "@tabler/ic
 import { motion } from "motion/react";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { api, ApiError, errorMessage } from "../api/client";
+import { api, ApiError, errorMessage, whileWakingUp } from "../api/client";
 import type { LoginResponse, Ok, Role } from "../api/types";
 import { useAuth } from "../stores";
 import { BrandPanel } from "./LandingPage";
@@ -39,10 +39,13 @@ export default function LoginPage({ role }: { role: Role }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await api<LoginResponse>("/auth/login", {
-        method: "POST",
-        body: { username: v.username.trim(), password: v.password, role },
-      });
+      // a sleeping server takes up to a minute to wake: wait for it instead of failing the sign-in
+      const res = await whileWakingUp(() =>
+        api<LoginResponse>("/auth/login", {
+          method: "POST",
+          body: { username: v.username.trim(), password: v.password, role },
+        }),
+      );
       setAuth(res.access_token, res.expires_at, res.user, v.remember);
       notifications.show({ color: "gold", title: `Welcome, ${res.user.display_name} ✨`, message: "You're signed in." });
       const from = (location.state as { from?: string } | null)?.from;
