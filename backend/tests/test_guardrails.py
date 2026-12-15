@@ -126,6 +126,19 @@ def test_a_fall_written_without_its_minus_sign_still_matches():
     assert r.checked == 4 and r.unverified == ["48%"]
 
 
+def test_the_report_may_quote_the_final_purchase_plan():
+    """The plan's costs are computed by code after the facts pack (the AI only picks quantities): the report can
+    quote them. Figures in the AI-written plan note are not evidence."""
+    from app.ai.graphs.insights.nodes import _guarded
+
+    state = {"pack": {"kpis": {"sales_value": 1_271_000.0}, "reorder_total": 381_000.0}}
+    outputs = {"budget": {"total_budget": 486_120.5, "items": [{"label": "PMS-8873", "line_total": 45_000.0}],
+                          "notes": "Keep ₹7,77,777 aside."},
+               "report": {"headline": "Sales ₹12.71 L; restock for ₹4.86 L (PMS-8873 ₹45,000)",
+                          "conclusion": "Keep ₹7,77,777 aside."}}
+    assert _guarded(state, outputs)["report"]["checks"]["numbers"] == {"checked": 5, "unverified": ["₹7,77,777"]}
+
+
 # ---------------------------------------------------------------- output
 def test_prompt_leaks_are_caught():
     assert output_guard.leaks(f"My marker is {output_guard.CANARY}", [])

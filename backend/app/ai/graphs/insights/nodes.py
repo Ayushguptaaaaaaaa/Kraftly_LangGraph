@@ -75,7 +75,10 @@ def _guarded(state: InsightsState, outputs: dict) -> dict:
     vault = pii.current()
     out = vault.unmask_obj(outputs) if vault else dict(outputs)
     if get_settings().GUARD_GROUNDING and out.get("report"):
-        evidence = grounding.evidence_numbers(state["pack"], vault.evidence if vault else [])
+        # the purchase plan's costs are worked out by code after the pack was built (the AI only picks quantities),
+        # so they are exact evidence too; its notes are AI-written and are left out
+        plan = {k: v for k, v in (out.get("budget") or {}).items() if k != "notes"}
+        evidence = grounding.evidence_numbers(state["pack"], plan, vault.evidence if vault else [])
         result = grounding.check(" | ".join(_strings(out)), evidence)
         if result.unverified:
             record("unverified_figures", count=len(result.unverified), where="insights")
