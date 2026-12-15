@@ -156,6 +156,8 @@ export default function LandingPage() {
   const openDemo = async () => {
     setOpening(true);
     const until = Date.now() + 3 * 60_000;
+    // a sleeping server holds the first request for up to ~40 s: say so instead of only spinning
+    const slow = setTimeout(() => setPreparing(true), 3000);
     try {
       for (;;) {
         try {
@@ -192,6 +194,7 @@ export default function LandingPage() {
       // one message, however many times the button is tapped
       notifications.show({ id: "demo-open-error", color: "red", message: errorMessage(e) });
     } finally {
+      clearTimeout(slow);
       setOpening(false);
       setPreparing(false);
     }
