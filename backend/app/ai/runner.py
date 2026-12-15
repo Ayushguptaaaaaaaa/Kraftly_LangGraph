@@ -20,6 +20,7 @@ from app.ai.llm import model_manager
 from app.services import job_service
 
 log = logging.getLogger("app.ai.runner")
+MAX_WAIT_SECONDS = 75   # longest wait for a paused model in a background step (busy: 60 s, per-minute quota: 65 s)
 
 # progress text shown in the UI while an agent calls a tool
 FRIENDLY = {
@@ -80,8 +81,12 @@ def run_agent_step(
     fallback: Callable[[], list[BaseModel]],
     kinds: list[str] | None = None,
     retries: int = 2,
+    wait_if_paused: bool = True,
 ) -> tuple[list[BaseModel], str]:
-    """Returns (outputs, model_used). model_used is the model name or "rule-based"."""
+    """Returns (outputs, model_used). model_used is the model name or "rule-based".
+
+    wait_if_paused: background steps (insights) wait once for a briefly paused model; the chat, where a person is
+    waiting, answers from the rule-based fallback at once instead."""
     for k in step_keys[:1]:
         if job_id:
             job_service.update_step(job_id, k, "RUNNING")
@@ -93,29 +98,39 @@ def run_agent_step(
         return outputs, model_used
 
     callbacks = [ToolEvents(job_id)]
-    for kind in (kinds if kinds is not None else model_manager.usable_kinds()):
-        if not model_manager.available(kind):
-            continue
-        model_name = model_manager.model_name(kind)
-        for attempt in range(max(1, retries)):
-            t0 = time.time()
-            try:
-                outputs = asyncio.run(work(model_manager.get_llm(kind), callbacks))
-                log.info("AI step %s ok with %s in %.1fs", step_keys, model_name, time.time() - t0)
-                model_manager.report_success(kind)
-                return finish(outputs, model_name)
-            except Exception as e:  # noqa: BLE001
-                inner = root_cause(e)  # MCP sessions run in task groups: unwrap ExceptionGroup to the real error
-                if isinstance(inner, ValidationError) or type(inner) is ValueError:
-                    log.warning("AI step %s output problem (%s attempt %d): %s", step_keys, model_name, attempt + 1,
-                                inner)
-                    if attempt < retries - 1:
-                        continue
-                    break
-                cls = model_manager.report_failure(kind, inner)
-                # the chat retries a 503/504 once at once (a person is waiting); reports switch model instead
-                if (cls in ("quota", "quota_daily", "auth") or (cls == "overload" and kind != "chat")
-                        or attempt >= retries - 1):
-                    break
+    usable = kinds if kinds is not None else model_manager.usable_kinds()
+    for round_no in range(2):
+        for kind in usable:
+            if not model_manager.available(kind):
+                continue
+            model_name = model_manager.model_name(kind)
+            for attempt in range(max(1, retries)):
+                t0 = time.time()
+                try:
+                    outputs = asyncio.run(work(model_manager.get_llm(kind), callbacks))
+                    log.info("AI step %s ok with %s in %.1fs", step_keys, model_name, time.time() - t0)
+                    model_manager.report_success(kind)
+                    return finish(outputs, model_name)
+                except Exception as e:  # noqa: BLE001
+                    inner = root_cause(e)  # MCP sessions run in task groups: unwrap ExceptionGroup to the real error
+                    if isinstance(inner, ValidationError) or type(inner) is ValueError:
+                        log.warning("AI step %s output problem (%s attempt %d): %s", step_keys, model_name,
+                                    attempt + 1, inner)
+                        if attempt < retries - 1:
+                            continue
+                        break
+                    cls = model_manager.report_failure(kind, inner)
+                    # the chat retries a 503/504 once at once (a person is waiting); reports switch model instead
+                    if (cls in ("quota", "quota_daily", "auth") or (cls == "overload" and kind != "chat")
+                            or attempt >= retries - 1):
+                        break
+        # Every model is on a short pause (Google busy, or the per-minute limit): a report runs in the background,
+        # so wait once for the first model to come back rather than giving this step to the rule-based fallback.
+        wait = model_manager.seconds_until_available(usable) if usable and round_no == 0 else None
+        if not wait_if_paused or wait is None or wait <= 0 or wait > MAX_WAIT_SECONDS or job_id is None:
+            break
+        log.info("AI step %s: every model is paused, trying again in %.0fs", step_keys, wait)
+        job_service.tool_event(job_id, "Google's AI is busy for a moment, trying again…")
+        time.sleep(wait + 1)
     outputs = fallback()
     return finish(outputs, "rule-based", "Automatic (AI unavailable)")

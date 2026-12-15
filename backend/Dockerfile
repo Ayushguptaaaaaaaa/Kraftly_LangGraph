@@ -11,6 +11,12 @@ RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
+# Slim image = faster cold start (the API scales to zero, so every first visit downloads the image).
+# chromadb installs these for features Kraftly never uses: its Kubernetes cluster mode and its built-in ONNX
+# MiniLM embedding model (Kraftly embeds with Gemini, or local hashing in tests). Chroma itself, LangChain,
+# LangGraph, MCP and everything Kraftly imports stay. ~184 MB less; tests and evals pass without them.
+RUN pip uninstall -y kubernetes aiohttp-retry durationpy oauthlib requests-oauthlib websocket-client \
+        onnxruntime flatbuffers tokenizers huggingface-hub hf-xet fsspec filelock
 
 # ---------- run: slim image, non-root user
 FROM python:3.12-slim

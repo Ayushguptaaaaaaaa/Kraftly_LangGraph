@@ -119,6 +119,13 @@ def test_grounding_flags_only_numbers_missing_from_the_data():
     assert r.checked == 6 and r.unverified == ["₹9,99,999", "37%"]
 
 
+def test_a_fall_written_without_its_minus_sign_still_matches():
+    """Sales change stored as -48.8: "sales fell 48.8%" and "-49%" are the same figure, 48% is not."""
+    evidence = grounding.evidence_numbers({"kpis": {"sales_change_pct": -48.8, "margin": 0.202}})
+    r = grounding.check("Sales fell 48.8% (-49% vs last month) at a 20.2% margin; returns rose 48%", evidence)
+    assert r.checked == 4 and r.unverified == ["48%"]
+
+
 # ---------------------------------------------------------------- output
 def test_prompt_leaks_are_caught():
     assert output_guard.leaks(f"My marker is {output_guard.CANARY}", [])

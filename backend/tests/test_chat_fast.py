@@ -128,3 +128,67 @@ def test_one_google_timeout_does_not_switch_the_chat_ai_off():
     m.report_failure("chat", Daily("429 RESOURCE_EXHAUSTED quota per day"))
     m.report_success("chat")
     assert not m._available("chat")
+
+
+def _paused_runner(monkeypatch):
+    """The real runner with a fresh model manager state, no job table and no real sleeping."""
+    from app.ai import runner
+    from app.ai.llm import model_manager
+
+    monkeypatch.setattr(model_manager, "cooldown_until", {"primary": None, "fallback": None, "chat": None})
+    monkeypatch.setattr(model_manager, "cooldown_reason", {"primary": None, "fallback": None, "chat": None})
+    monkeypatch.setattr(model_manager, "get_llm", lambda kind: object())
+    monkeypatch.setattr(runner.job_service, "update_step", lambda *a, **k: None)
+    monkeypatch.setattr(runner.job_service, "tool_event", lambda *a, **k: None)
+    slept: list[float] = []
+
+    def sleep(seconds):          # the pause runs out while the runner waits
+        slept.append(seconds)
+        model_manager.cooldown_until.update(primary=None, fallback=None)
+
+    monkeypatch.setattr(runner.time, "sleep", sleep)
+    return runner, slept
+
+
+class _Busy(Exception):
+    code = 503
+
+
+def test_a_busy_moment_at_google_does_not_turn_the_report_rule_based(monkeypatch):
+    """Both models answer 503 "high demand": the report step waits for the short pause, then the AI writes it."""
+    runner, slept = _paused_runner(monkeypatch)
+    calls: list[int] = []
+
+    async def work(llm, callbacks):
+        calls.append(1)
+        if len(calls) <= 2:
+            raise _Busy("503 UNAVAILABLE. This model is currently experiencing high demand.")
+        return ["written by the AI"]
+
+    outs, model = runner.run_agent_step(job_id="job-1", step_keys=["report"], work=work,
+                                        fallback=lambda: ["rule-based report"], kinds=["primary", "fallback"])
+    assert outs == ["written by the AI"] and model != "rule-based"
+    assert len(calls) == 3 and len(slept) == 1 and 55 <= slept[0] <= 62
+
+
+def test_the_chat_never_waits_and_a_daily_quota_is_not_waited_out(monkeypatch):
+    runner, slept = _paused_runner(monkeypatch)
+
+    async def busy(llm, callbacks):
+        raise _Busy("503 UNAVAILABLE high demand")
+
+    outs, model = runner.run_agent_step(job_id="job-2", step_keys=["answer"], work=busy, fallback=lambda: ["instant"],
+                                        kinds=["chat"], wait_if_paused=False)
+    assert (outs, model, slept) == (["instant"], "rule-based", [])
+
+    class Daily(Exception):
+        code = 429
+
+    async def daily(llm, callbacks):
+        raise Daily("429 RESOURCE_EXHAUSTED quota per day")
+
+    from app.ai.llm import model_manager
+    model_manager.cooldown_until.update(chat=None)
+    outs, model = runner.run_agent_step(job_id="job-3", step_keys=["report"], work=daily, fallback=lambda: ["rule"],
+                                        kinds=["primary"])
+    assert (outs, model, slept) == (["rule"], "rule-based", [])

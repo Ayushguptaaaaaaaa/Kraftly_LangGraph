@@ -114,8 +114,10 @@ def check(text: str, evidence: list[float]) -> GroundingResult:
     for f in figures(text):
         result.checked += 1
         ok = _near(evidence, f.value, f.tolerance)
-        if not ok and f.kind == "percent":       # 0.202 stored, "20.2%" written
-            ok = _near(evidence, f.value / 100, f.tolerance / 100)
+        if not ok and f.kind == "percent":
+            # "down 48.8%" written, -48.8 stored; and 0.202 stored, "20.2%" written
+            ok = any(_near(evidence, v, t) for v, t in ((-f.value, f.tolerance), (f.value / 100, f.tolerance / 100),
+                                                       (-f.value / 100, f.tolerance / 100)))
         if not ok and f.kind == "money" and f.value < 0:
             ok = _near(evidence, -f.value, f.tolerance)
         if not ok and f.text not in seen:

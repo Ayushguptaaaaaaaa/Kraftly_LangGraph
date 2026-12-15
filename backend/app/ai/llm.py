@@ -44,6 +44,7 @@ class ModelManager:
         self._lock = threading.Lock()
         self._cache: dict[str, object] = {}
         self.cooldown_until: dict[str, datetime | None] = {"primary": None, "fallback": None, "chat": None}
+        self.cooldown_reason: dict[str, str | None] = {"primary": None, "fallback": None, "chat": None}
         self.last_error: str | None = None
         self._day = date.today()
         self.runs_today = 0
@@ -140,14 +141,16 @@ class ModelManager:
         elif cls == "quota":
             until = now + timedelta(seconds=65)
         elif cls == "overload":
-            # a 503/504 is usually one slow moment on Google's side: the chat retries at once and only pauses briefly
-            until = now + (timedelta(seconds=15) if kind == "chat" else timedelta(minutes=10))
+            # a 503 "high demand" / 504 is usually a short busy moment on Google's side: pause briefly, then try again
+            # (a 10-minute pause here once sent a whole insights report to the rule-based fallback)
+            until = now + (timedelta(seconds=15) if kind == "chat" else timedelta(seconds=60))
         elif cls == "auth":
             until = now + timedelta(hours=1)
         with self._lock:
             self.last_error = f"{kind}: {cls}: {msg}"
             if until and kind in self.cooldown_until:
                 self.cooldown_until[kind] = until
+                self.cooldown_reason[kind] = cls
         log.warning("LLM %s failed (%s): %s", kind, cls, msg)
         if until:
             bus.publish("global", "ai_status", self.status())
@@ -159,6 +162,19 @@ class ModelManager:
             until = self.cooldown_until.get(kind)
             if until and until - datetime.now(UTC) < timedelta(minutes=2):
                 self.cooldown_until[kind] = None
+
+    def seconds_until_available(self, kinds: list[str]) -> float | None:
+        """Seconds until the first of `kinds` comes off a short pause (busy or per-minute limit), or None when
+        each is paused for a long reason (daily quota, bad key)."""
+        now = datetime.now(UTC)
+        waits = []
+        for k in kinds:
+            until = self.cooldown_until.get(k)
+            if until is None or until <= now:
+                return 0.0
+            if self.cooldown_reason.get(k) in ("overload", "quota"):
+                waits.append((until - now).total_seconds())
+        return min(waits) if waits else None
 
     def count(self, what: str) -> None:
         with self._lock:
