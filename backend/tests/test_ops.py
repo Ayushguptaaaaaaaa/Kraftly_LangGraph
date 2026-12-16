@@ -168,6 +168,17 @@ def test_startup_fails_runs_with_nothing_to_resume(api):
         assert db.get(InsightRun, started["run_id"]).status.value == "FAILED"
 
 
+
+def test_startup_skips_a_shop_deleted_meanwhile(client, monkeypatch):
+    """Another replica's demo upkeep can delete a demo shop between listing and seeding: start-up must go on."""
+    from app.core.database import SessionLocal
+    from app.services import shop_service
+
+    real = shop_service.all_shop_ids
+    monkeypatch.setattr(shop_service, "all_shop_ids", lambda db: [*real(db), 999_999])   # a shop already gone
+    with SessionLocal() as db:
+        shop_service.startup(db)          # used to raise IntegrityError (fk_settings_shop_id_shops)
+
 # ---------------------------------------------------------------- daily task: plan reminders
 @pytest.mark.parametrize(("status", "days_left", "kind"), [
     ("TRIAL", 10, None), ("TRIAL", 7, "ends_7d"), ("ACTIVE", 5, "ends_7d"), ("ACTIVE", 3, "ends_3d"),

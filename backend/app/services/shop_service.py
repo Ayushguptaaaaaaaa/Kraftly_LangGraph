@@ -1,8 +1,10 @@
 """Shops (tenants): creating a shop with its first users and settings, and startup housekeeping."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.clock import now_utc
@@ -11,6 +13,8 @@ from app.core.security import hash_password
 from app.core.tenant import shop_scope, system_scope
 from app.models import Shop, User
 from app.models.enums import Role
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -97,10 +101,16 @@ def startup(db: Session) -> None:
     with system_scope():
         subscription_service.ensure_plans(db)
     ensure_default_shop(db)
-    demo_shop_service.ensure(db)
     for shop_id in all_shop_ids(db):
         with shop_scope(shop_id):
-            settings_service.seed(db)
+            try:
+                settings_service.seed(db)
+            except IntegrityError:
+                # The shop was deleted after we listed it: another replica's demo-pool upkeep removed an
+                # expired demo shop. Nothing to seed; never let that crash the start-up.
+                db.rollback()
+                log.info("Shop %s was removed during start-up; skipped its default settings", shop_id)
+    demo_shop_service.ensure(db)   # after seeding: its background upkeep deletes expired demo shops
     from app.services import insights_service
 
     resumed = insights_service.resume_interrupted(db)
